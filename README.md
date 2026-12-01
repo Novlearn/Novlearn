@@ -153,6 +153,16 @@ définies comme variables GitHub `SUPABASE_STAGING_PROJECT_REF` et
 avant tout transfert vers le VPS. Les secrets VPS, SMTP et VAPID restent des
 secrets communs au dépôt.
 
+## Maintenance production
+
+L'interrupteur est disponible dans **Actions → Maintenance production → Run workflow → main** après la livraison du workflow sur la branche par défaut et de la configuration Apache correspondante sur le VPS. Le workflow réutilise l'environnement GitHub `production` et ses autorisations ; il ne déploie pas l'application. La première livraison de la configuration Apache est un prérequis, pas une opération du bouton.
+
+- `status` (par défaut) vérifie que l'interrupteur est installé et indique son état.
+- `enable` affiche la page statique avec un HTTP 503 sur le site, l'API et les nouvelles connexions de duel. Laisser finir les duels ouverts avant de l'activer ; les connexions existantes et les accès directs à Supabase ne sont pas coupés.
+- `disable` rouvre le site. Si l'accueil ou la santé du backend échoue, le workflow rétablit la maintenance.
+
+Activer la maintenance avant de lancer les opérations et attendre la fin de chaque job avant de lancer le suivant. Le témoin hors du répertoire applicatif survit au déploiement ; staging n'est pas touché. Vérifier depuis l'extérieur que le site est en 503 pendant la fenêtre, puis recetter les parcours publics après réouverture.
+
 ## Documentation
 
 | Document | Contenu |
