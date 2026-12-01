@@ -36,6 +36,16 @@ Les variables et procédures pour relier production et staging sont décrites da
 
 En développement, Next.js relaie `/api/*` vers le backend. Vérifier les trois processus, leurs fichiers d'environnement et les sorties de leurs terminaux. Les déploiements et leurs contrôles sont définis dans [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml); `develop` cible staging et `main` la production. Le script `deploy.sh` reste utilisé par le déploiement de production.
 
+## Maintenance production
+
+L'interrupteur est disponible dans **Actions → Maintenance production → Run workflow → main** après la livraison du workflow sur la branche par défaut et de la configuration Apache correspondante sur le VPS. Le workflow réutilise l'environnement GitHub `production` et ses autorisations ; il ne déploie pas l'application. La première livraison de la configuration Apache est un prérequis, pas une opération du bouton.
+
+- `status` (par défaut) vérifie que l'interrupteur est installé et indique son état.
+- `enable` affiche la page statique avec un HTTP 503 sur le site, l'API et les nouvelles connexions de duel. Laisser finir les duels ouverts avant de l'activer ; les connexions existantes et les accès directs à Supabase ne sont pas coupés.
+- `disable` rouvre le site. Si l'accueil ou la santé du backend échoue, le workflow rétablit la maintenance.
+
+Activer la maintenance avant de lancer les opérations et attendre la fin de chaque job avant de lancer le suivant. Le témoin hors du répertoire applicatif survit au déploiement ; staging n'est pas touché. Vérifier depuis l'extérieur que le site est en 503 pendant la fenêtre, puis recetter les parcours publics après réouverture.
+
 ## Restaurer
 
 Les migrations historiques sont conservées dans `supabase/migrations/`. Pour initialiser ou restaurer un environnement Supabase, suivre [le guide de restauration et de configuration](docs/supabase-environments.md); il distingue le schéma, l'historique des migrations et les données applicatives. Ne pas rejouer les anciennes migrations sur une base existante sans avoir vérifié son historique. Les procédures ne restaurent pas les comptes Auth ni les objets Storage.
