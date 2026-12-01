@@ -3,7 +3,6 @@
 import { AlertCircle, Calendar, Lock, Mail, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import posthog from "posthog-js";
 import { useAuth } from "../contexts/AuthContext";
 import { translateAuthError } from "../utils/authErrors";
 
@@ -75,7 +74,6 @@ export function SignupForm() {
       setError(translateAuthError(error.message));
       setLoading(false);
     } else {
-      posthog.capture("signup_completed", { method: "password" });
       // Rediriger vers la page de vérification email ou accueil
       router.push("/auth/verify-email");
     }

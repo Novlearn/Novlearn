@@ -7,7 +7,6 @@ import { AlertCircle, Loader2, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import posthog from "posthog-js";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -25,7 +24,6 @@ export function LoginForm() {
     setError("");
     try {
       await startGuestSession();
-      posthog.capture("guest_session_started");
       router.push("/");
     } catch {
       setError("Impossible de démarrer la session invité. Réessaie.");
@@ -44,7 +42,6 @@ export function LoginForm() {
       setError(translateAuthError(error.message));
       setLoading(false);
     } else {
-      posthog.capture("login_completed", { method: "password" });
       router.push("/");
       router.refresh();
     }
@@ -52,7 +49,6 @@ export function LoginForm() {
 
   const handleGoogleSignIn = async () => {
     setError("");
-    posthog.capture("google_sign_in_started", { entry_point: "login" });
     await signInWithGoogle();
   };
 

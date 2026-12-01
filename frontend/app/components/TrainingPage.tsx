@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import posthog from "posthog-js";
 
 import { useFlashcards } from "./useFlashcards";
 import { useAuth } from "../contexts/AuthContext";
@@ -181,9 +180,6 @@ export function TrainingPage() {
   };
 
   const handleChapterClick = (chapterId: string) => {
-    posthog.capture("training_chapter_selected", {
-      has_exercises: Boolean(chapterHasExercises[chapterId]),
-    });
     setSelectedChapter(chapterId);
     setSelectedTab(null);
     setSelectedExerciseType(null);
@@ -230,16 +226,9 @@ export function TrainingPage() {
 
         const randomIndex = Math.floor(Math.random() * data.length);
         const randomExerciseId = data[randomIndex].id;
-        posthog.capture("exercise_started", {
-          selection_method: "random",
-          difficulty: selectedDifficulty,
-        });
         router.push(`/exercices?id=${randomExerciseId}`);
       } else {
         // No difficulty: use recommendation (placement test + adaptive exo)
-        posthog.capture("exercise_started", {
-          selection_method: "recommended",
-        });
         router.push(
           `/exercices?chapter=${encodeURIComponent(selectedChapter)}`,
         );
@@ -250,17 +239,6 @@ export function TrainingPage() {
     } finally {
       setIsSearchingExercise(false);
     }
-  };
-
-  const handleExerciseSelection = (
-    exerciseId: string | number,
-    difficulty: DifficultyUi | null,
-  ) => {
-    posthog.capture("exercise_started", {
-      selection_method: "list",
-      difficulty,
-    });
-    router.push(`/exercices?id=${exerciseId}`);
   };
 
   // ----------------------------------------------------------------------------------
@@ -489,7 +467,7 @@ export function TrainingPage() {
                   return (
                     <li key={ex.id}>
                       <button
-                        onClick={() => handleExerciseSelection(ex.id, uiDiff)}
+                        onClick={() => router.push(`/exercices?id=${ex.id}`)}
                         className="w-full text-left bg-slate-800/60 hover:bg-slate-700/60 rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-all"
                       >
                         <span className="text-white truncate">

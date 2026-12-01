@@ -1,10 +1,5 @@
-import { SeverityNumber } from "@opentelemetry/api-logs";
 import { createClient } from "@supabase/supabase-js";
-import { after, NextResponse } from "next/server";
-
-import { posthogLogProvider } from "@/instrumentation";
-
-const posthogLogger = posthogLogProvider?.getLogger("novlearn.posthog.logs");
+import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -108,17 +103,6 @@ export async function GET(request: Request) {
         count: data?.length || 0,
       };
     }
-
-    posthogLogger?.emit({
-      body: "exercise_catalog_request_completed",
-      severityNumber: SeverityNumber.INFO,
-      attributes: {
-        "request.kind": id ? "single_exercise" : "exercise_catalog",
-        "response.exercise_count": id ? 1 : dataToReturn.count,
-      },
-    });
-
-    after(() => posthogLogProvider?.forceFlush().catch(() => undefined));
 
     return NextResponse.json(dataToReturn, { headers: corsHeaders });
   } catch (error: any) {

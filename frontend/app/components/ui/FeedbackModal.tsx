@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import React, { useEffect, useState } from "react";
-import posthog from "posthog-js";
 import { supabase } from "../../lib/supabase";
 
 interface FeedbackModalProps {
@@ -77,11 +76,6 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
       if (error) throw error;
 
-      posthog.capture("feedback_submitted", {
-        category,
-        has_exercise_context: Boolean(exerciseId),
-        ...(category === "difficulty" ? { difficulty_rating: difficultyRating } : {}),
-      });
       setIsSent(true);
       setTimeout(() => {
         setIsSent(false);

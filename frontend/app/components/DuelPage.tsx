@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import posthog from "posthog-js";
 import { toast } from "sonner";
 import AvatarDisplay from "./account/AvatarDisplay";
 import { useAuth } from "../contexts/AuthContext";
@@ -97,7 +96,6 @@ export function DuelPage() {
 
     try {
       await duelsApi.createDuel(friendId);
-      posthog.capture("duel_request_sent");
       setSentDuels([...sentDuels, friendId]);
       toast.success(`Demande de duel envoyée à ${friendName} !`);
     } catch (error: any) {
@@ -109,7 +107,6 @@ export function DuelPage() {
   const handleAcceptDuel = async (requestId: string, fromName: string) => {
     try {
       const result = await duelsApi.acceptDuel(parseInt(requestId));
-      posthog.capture("duel_accepted");
       setDuelRequests(duelRequests.filter((r) => r.id !== requestId));
       toast.success(`Duel accepté avec ${fromName} !`);
 
