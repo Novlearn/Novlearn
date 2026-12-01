@@ -2,6 +2,12 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
+  // Les routes SEO doivent répondre directement, sans rafraîchissement de
+  // session ni redirection vers une page d'authentification.
+  if (request.nextUrl.pathname === "/robots.txt" || request.nextUrl.pathname === "/sitemap.xml") {
+    return NextResponse.next();
+  }
+
   // 1. On prépare la réponse
   // (C'est nécessaire pour pouvoir y attacher les cookies Supabase)
   let supabaseResponse = NextResponse.next({
@@ -39,6 +45,10 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const url = request.nextUrl.clone();
+  // Next dev can normalize its internal URL to localhost. Keep the isolated
+  // pilot on the operator's 127.0.0.1 origin so Auth cookies and API Origin agree.
+  if (process.env.NODE_ENV === "development" && process.env.NOVLEARN_ENGINE_ENABLED === "true" &&
+      request.headers.get("host") === "127.0.0.1:3000") url.host = "127.0.0.1:3000";
   const path = url.pathname;
 
   // --- LOGIQUE DE PROTECTION DES ROUTES ---
@@ -119,7 +129,8 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - api/ (API routes handle their own auth/CORS)
+     * - manifest.json and offline.html (public PWA assets)
      */
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|workbox-.*\\.js|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|workbox-.*\\.js|api/|manifest\\.json$|offline\\.html$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
