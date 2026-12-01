@@ -87,6 +87,22 @@ comparaison par identité et empreinte, sans journaliser les corps ni les lignes
    l'empreinte ordonnée des définitions publiées lues en staging et passent
    `validateDefinition` sous Engine 0.2.3 ; 109/111 s'instancient aux cinq
    graines. Les deux autres échouent à chaque graine (code `unsupported`).
+   Les deux blocages concernent la réponse attendue d'un ensemble : une
+   racine imbriquée dont la sérialisation convertit une racine d'un rationnel
+   en puissance (1/2), et une exponentielle dont l'exposant exact contient
+   un radical et n'est pas rationnel. Le format versionné n'est pas en
+   cause. Pour retrouver les révisions sans afficher leurs données, lancer
+   `node scripts/prepare-production-catalogue.mjs --diagnose-historical` :
+   le rapport privé sous `.local` contient les identifiants, graines et
+   chemins d'erreur, mais pas les énoncés ni les réponses. Ce mode ne génère
+   jamais de manifeste d'import.
+   Une piste de correction Engine a été préparée dans une copie locale
+   du tag 0.2.3. Elle admet l'écriture équivalente d'une racine lorsque
+   son radicand est prouvé non négatif et compare les exponentielles
+   exactes admises par injectivité. Cette copie ne remplace pas le paquet
+   officiel : pour garder les définitions publiées inchangées, publier et
+   intégrer un artefact Engine qualifié et distinct du 0.2.3 actuel avant
+   de régénérer le manifeste.
    Faire qualifier les corrections côté éditorial/Engine dans un travail
    séparé, puis réauditer les versions explicitement publiées et le
    périmètre. Ne pas exclure les deux exercices ni importer leur révision
@@ -109,15 +125,27 @@ comparaison par identité et empreinte, sans journaliser les corps ni les lignes
    a également passé sur PostgreSQL 17.11 et, sur ce socle, le client HTTP
    anonyme PostgREST 14.18 a reçu les 111 en-têtes sans accès aux définitions,
    corrections ni RPC legacy.
-5. Avant d'appliquer, refaire la recette sur une copie **isolée et
+5. La [recette intégrée locale](../supabase/tests/README.md) a depuis été
+   rejouée avec PostgreSQL 17.11, PostgREST 14.18 et le host Engine 0.2.3
+   vérifié. Le modèle historique conserve les liens, permet le rejeu
+   après archivage et le contrat de transfert source → cible → reçu
+   passe sur les RPC réelles avec des données synthétiques. Pour une
+   révision suivante, deux sessions PostgreSQL distinctes utilisant la
+   même inspection produisent un seul reçu et un refus `40001`. Sur les 111
+   exercices **synthétiques** importés, les parcours d'entraînement,
+   d'invité sans récompense, de DS avec reçu idempotent, de réservation et
+   génération de duel, et la lecture publique des flashcards passent.
+   L'identité de connexion est injectée dans le test ; les parcours
+   appellent les vrais services de recette.
+6. Avant d'appliquer, refaire la recette sur une copie **isolée et
    représentative** du schéma Production, avec données d'activité
    synthétiques, PostgREST et le host Engine 0.2.3. Rejouer l'ancien code réel
    sur l'état intermédiaire, puis le candidat sur le lot qualifié : utilisateur
    connecté, invité (aucune récompense), DS, flashcards, réservations et
    rejeu de duel, redirection sans Realtime, lecture et revue de feedback Admin
-   et refus pour un non-admin. Tester aussi le passage d'une prochaine
-   révision `ready` via l'importateur canonique sur deux connexions
-   PostgreSQL indépendantes. Les tests applicatifs locaux (184 backend,
+   et refus pour un non-admin. Confirmer le passage d'une prochaine
+   révision `ready` via l'importateur canonique avec le catalogue réel.
+   Les tests applicatifs locaux (184 backend,
    158 frontend dont le repli de duel sans événement, 66 duel ; compilation
    duel passée) ne remplacent pas cette
    recette intégrée, qui n'est pas validée.

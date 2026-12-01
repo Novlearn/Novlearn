@@ -31,6 +31,23 @@ requête réseau qui ne cible pas la boucle locale. Les ports temporaires sont
 applicatif sont arrêtés à sa sortie. La base, la sauvegarde et les preuves sont
 gardées sous `.local/production-transition/` pour inspection et restauration.
 
+Pour tester le code candidat après import du lot synthétique complet et
+bascule de ses lecteurs, créer une base **jetable** dans le même conteneur
+cible. Le test exige un nom `novlearn_bootstrap_test_<suffixe>`, un port
+local et un reçu complet :
+
+```powershell
+docker exec novlearn-transition-20261113 createdb -U supabase_admin -T template0 -O postgres novlearn_bootstrap_test_application
+$env:NOVLEARN_BOOTSTRAP_TEST_DSN='postgresql://postgres:synthetic-transition-only@127.0.0.1:55445/novlearn_bootstrap_test_application'
+node supabase/tests/run_production_bootstrap_pglite.mjs
+node supabase/tests/run_production_application.mjs novlearn_bootstrap_test_application
+```
+
+Le scénario vérifie pratique, invité, DS, duel et flashcards avec le host
+Engine 0.2.3 et le vrai PostgREST local. Le catalogue est synthétique :
+ce test ne qualifie ni le corpus éditorial réel ni l'authentification
+hébergée.
+
 La vérification optionnelle des registres privés déjà préparés est :
 
 ```powershell

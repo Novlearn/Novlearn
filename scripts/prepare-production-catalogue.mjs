@@ -14,6 +14,18 @@ const sourceProject = 'tksvbkvfusrnxulpahky';
 const targetProject = 'abwipnppcrghdhwriyjp';
 const seeds = [0, 1, 42, 123, 4294967295];
 
+function qualifyInstance(engine, definition, seed) {
+  const official = engine.instantiateExercise(definition, { seed, instanceId: 'bootstrap-qualification' });
+  if (!official.ok) {
+    return official.diagnostics?.length ? official.diagnostics.map(({ code, path }) => ({ code, path })) : [{ code: 'instantiation-failed' }];
+  }
+  const projection = engine.projectPublicInstance(official.value);
+  if (!projection || /"(?:expected|policy|definition|generation|extensions)"\s*:/.test(JSON.stringify(projection))) {
+    return [{ code: 'unsafe-public-projection' }];
+  }
+  return [];
+}
+
 export async function loadEngine() {
   const vendor = new URL('frontend/vendor/', root);
   const release = JSON.parse(await readFile(new URL('engine-release-0.2.3.json', vendor), 'utf8'));
@@ -83,12 +95,7 @@ export function prepareManifest(rows, baseline, reviewer, engine) {
   })) throw new Error('Catalogue dependencies diverged');
   for (const { version } of items.filter(item => item.kind === 'exercise')) {
     for (const seed of seeds) {
-      const official = engine.instantiateExercise(version.definition, { seed, instanceId: 'bootstrap-qualification' });
-      if (!official.ok) throw new Error('Published revision failed Engine instantiation');
-      const projection = engine.projectPublicInstance(official.value);
-      if (!projection || /"(?:expected|policy|definition|generation|extensions)"\s*:/.test(JSON.stringify(projection))) {
-        throw new Error('Unsafe public projection');
-      }
+      if (qualifyInstance(engine, version.definition, seed).length) throw new Error('Published revision failed Engine instantiation or projection');
     }
   }
   return { format: 'novlearn-bootstrap-v1', engineArchive: archive, reviewer, sourceProject, targetProject, items };
@@ -123,10 +130,34 @@ async function main() {
   console.log('Private manifest generated: 111 published exercises, 8 chapters, 28 competences, 27 flashcards.');
 }
 
+// Private, diagnostic-only report. It cannot emit an import manifest or
+// authorize an exercise even if it passes all five seeds.
+async function diagnoseHistoricalCandidates() {
+  const engine = await loadEngine();
+  const local = new URL('.local/', root);
+  const candidates = JSON.parse(await readFile(new URL('catalogue-production-historical-execution-candidates.json', local), 'utf8'));
+  const failures = [];
+  for (const { source_id, source_revision, source_version_id, definition } of candidates.items) {
+    const diagnostics = seeds.flatMap(seed => qualifyInstance(engine, definition, seed).map(result => ({ seed, ...result })));
+    if (diagnostics.length) failures.push({ exerciseId: source_id, revision: source_revision, versionId: source_version_id, diagnostics });
+  }
+  await writeFile(new URL('production-catalogue-engine-diagnostics.private.json', local),
+    JSON.stringify({ engineArchive: archive, checked: candidates.items.length, failures }, null, 2),
+    { flag: 'wx', mode: 0o600 });
+  console.log(`Engine candidates: ${candidates.items.length - failures.length}/${candidates.items.length} qualified for instantiation and public projection; per-version diagnostics kept private.`);
+  if (failures.length) process.exitCode = 1;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(() => {
+  const args = process.argv.slice(2);
+  const diagnosticMode = args.length === 1 && args[0] === '--diagnose-historical';
+  if (args.length && !diagnosticMode) throw new Error('Expected no argument or --diagnose-historical');
+  const run = diagnosticMode ? diagnoseHistoricalCandidates : main;
+  run().catch(() => {
     // Driver errors and Engine diagnostics may contain content or credentials.
-    console.error('Manifest not written: check read-only access, Engine, reviewer and audited scope.');
+    console.error(diagnosticMode
+      ? 'Private report not written: check the local evidence, Engine and destination.'
+      : 'Manifest not written: check read-only access, Engine, reviewer and audited scope.');
     process.exitCode = 1;
   });
 }
