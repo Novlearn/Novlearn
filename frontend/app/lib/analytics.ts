@@ -1,6 +1,6 @@
 import type { PostHog } from "posthog-js";
 
-const preferenceKey = "novlearn-analytics-v1";
+export const ANALYTICS_PREFERENCE_KEY = "novlearn-analytics-v1";
 const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 let client: PostHog | undefined;
 let identity: string | undefined;
@@ -13,7 +13,7 @@ export function analyticsEnabled() {
 
 export function analyticsPreference() {
   try {
-    return window.localStorage.getItem(preferenceKey);
+    return window.localStorage.getItem(ANALYTICS_PREFERENCE_KEY);
   } catch {
     return null;
   }
@@ -31,7 +31,7 @@ export function setAnalyticsPreference(allowed: boolean) {
     resetAnalyticsIdentity();
   }
   try {
-    window.localStorage.setItem(preferenceKey, allowed ? "yes" : "no");
+    window.localStorage.setItem(ANALYTICS_PREFERENCE_KEY, allowed ? "yes" : "no");
     if (allowed) client?.opt_in_capturing({ captureEventName: false });
   } catch {
     // Storage may be unavailable; in that case tracking stays disabled.
@@ -53,6 +53,8 @@ export async function track(event: AnalyticsEvent, userId?: string) {
       client = posthog.init(token, {
         api_host: "https://eu.i.posthog.com",
         persistence: "memory",
+        disable_cookie: true,
+        opt_out_capturing_persistence_type: "localStorage",
         request_batching: false,
         autocapture: false,
         capture_pageview: false,

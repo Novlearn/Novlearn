@@ -87,8 +87,11 @@ export default function PrivacyPolicyPage() {
                   mesurer les inscriptions et l’utilisation des exercices. Les
                   événements contiennent un identifiant de compte pseudonyme et,
                   pour un exercice terminé, son résultat global, jamais vos
-                  réponses. Vous pouvez retirer cet accord à tout moment via
-                  « Préférences de mesure d’audience ».
+                  réponses. Les cookies nécessaires à la connexion restent actifs
+                  quel que soit votre choix. PostHog ne dépose pas de cookie ;
+                  votre préférence est enregistrée dans le stockage local du
+                  navigateur. Vous pouvez retirer votre accord à tout moment via
+                  « Préférences de cookies ».
                 </p>
               </section>
 
