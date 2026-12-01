@@ -20,6 +20,7 @@ import { Exercise, VariableValues } from "../../types/exercise";
 import { FeedbackModal } from "../ui/FeedbackModal";
 import { HelpModal } from "../ui/HelpModal";
 import ExerciseRenderer from "./ExerciseRenderer";
+import { ExerciseSkeleton } from "./ExerciseSkeleton";
 import { exerciseOperation, ExerciseRequestError } from "../../lib/engine/learnerClient";
 import { sessionExercise } from "../../lib/engine/exerciseView";
 import type { ExerciseSession, GradeQuestion } from "../../lib/engine/learnerTypes";
@@ -248,12 +249,7 @@ export const ExerciseLoader: React.FC<ExerciseLoaderProps> = ({
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center p-6 sm:p-12 min-h-[300px]">
-        <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-gray-600 font-medium">Chargement de l'exercice...</p>
-      </div>
-    );
+    return <ExerciseSkeleton />;
   }
 
   if (error) {
