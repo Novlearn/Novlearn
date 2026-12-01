@@ -304,6 +304,9 @@ jobs:
   deploy_production:
     runs-on: ubuntu-latest
     environment: production
+    concurrency:
+      group: novlearn-production-vps
+      cancel-in-progress: false
     env:
       APP_ENV: production
       NOVLEARN_ENGINE_ENABLED: ${{ vars.NOVLEARN_ENGINE_ENABLED || 'false' }}
