@@ -275,6 +275,9 @@ jobs:
   deploy_production:
     runs-on: ubuntu-latest
     environment: production
+    concurrency:
+      group: novlearn-production-vps
+      cancel-in-progress: false
     # Avoid running production deploy for PR checks / merge refs.
     if: github.ref == 'refs/heads/main'
 

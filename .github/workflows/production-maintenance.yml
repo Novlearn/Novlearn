@@ -1,0 +1,98 @@
+name: Maintenance production
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: État souhaité pour novlearn.fr
+        required: true
+        type: choice
+        options:
+          - status
+          - enable
+          - disable
+        default: status
+
+permissions: {}
+
+jobs:
+  maintenance:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    concurrency:
+      group: novlearn-production-vps
+      cancel-in-progress: false
+    steps:
+      - name: Contrôler ou modifier la maintenance
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          MAINTENANCE_MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: MAINTENANCE_MODE
+          command_timeout: 2m
+          script: |
+            set -eu
+            flag=/etc/apache2/novlearn-maintenance.enabled
+            config=/etc/apache2/sites-enabled/novlearn.fr-le-ssl.conf
+            if ! grep -Fxq "    RewriteCond $flag -f" "$config"; then
+              echo "Interrupteur absent : la configuration Apache compatible doit d'abord être livrée." >&2
+              exit 1
+            fi
+
+            probe() {
+              curl --silent --show-error --noproxy '*' --max-time 10 \
+                --resolve novlearn.fr:443:127.0.0.1 "$@"
+            }
+
+            verify_enabled() {
+              for path in / /api/health /duel-ws/; do
+                result=$(probe --include "https://novlearn.fr$path") || return 1
+                printf '%s\n' "$result" | grep -q '^HTTP/[^ ]* 503' || return 1
+                printf '%s\n' "$result" | grep -q 'Novlearn : maintenance en cours' || return 1
+              done
+            }
+
+            case "$MAINTENANCE_MODE" in
+              status)
+                if [ -f "$flag" ]; then
+                  verify_enabled
+                  echo "Maintenance active (503 vérifié)."
+                else
+                  echo "Maintenance inactive (fichier témoin absent)."
+                fi
+                ;;
+              enable)
+                if [ ! -f "$flag" ]; then
+                  sudo -n touch "$flag"
+                  if ! verify_enabled; then
+                    sudo -n rm -f -- "$flag"
+                    echo "Le site, l'API ou les duels n'ont pas renvoyé la page 503 ; activation annulée." >&2
+                    exit 1
+                  fi
+                else
+                  verify_enabled
+                fi
+                echo "Maintenance active (503 vérifié)."
+                ;;
+              disable)
+                if [ -f "$flag" ]; then
+                  sudo -n rm -- "$flag"
+                  if ! probe --fail --output /dev/null https://novlearn.fr/ ||
+                     ! probe --fail --output /dev/null https://novlearn.fr/health; then
+                    sudo -n touch "$flag"
+                    echo "Le site ou le backend ne répond pas correctement ; maintenance rétablie." >&2
+                    exit 1
+                  fi
+                fi
+                echo "Maintenance inactive."
+                ;;
+              *)
+                echo "Mode de maintenance invalide." >&2
+                exit 1
+                ;;
+            esac
