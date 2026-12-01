@@ -19,7 +19,7 @@ Les détails de correction et de score varient selon le mode. Toute refonte doit
 
 ## Révision et devoir surveillé
 
-- **Flashcards :** la route `/flashcards` reste disponible en lecture seule pour la révision.
+- **Flashcards :** les cartes du chapitre se consultent dans l’onglet « Astuces » de l’entraînement.
 - **Devoir surveillé :** l'élève crée ou ouvre un devoir, réalise les exercices retenus et consulte son résultat.
 
 ## Duel
@@ -34,7 +34,7 @@ Novlearn est l'application destinée aux élèves. Novlearn-Admin centralise les
 
 La route partagée `GET /api/exercises` est conservée pour le catalogue consommé par les parcours élèves et les intégrations existantes. Sa réponse détaillée réservée aux administrateurs n'est pas modifiée dans cette tâche, car ses éventuels consommateurs externes ne sont pas vérifiés ici. Aucune route FastAPI réservée à l'administration n'a été identifiée.
 
-La création, la modification et la suppression de flashcards ne sont plus proposées dans Novlearn ; elles relèvent de Novlearn-Admin. L’ancien écran `/validation` et son API dédiée aux exercices Claude ont également été retirés.
+La page dédiée `/flashcards` a été retirée. La gestion des cartes relève de Novlearn-Admin. L’ancien écran `/validation` et son API dédiée aux exercices Claude ont également été retirés.
 
 ## Parcours de placement par chapitre — bloqué
 

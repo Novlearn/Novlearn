@@ -165,7 +165,7 @@ Uses **Next.js App Router**. All routes are under `frontend/app/`.
 - `services/taxonomyService.ts` — fetches chapters and competences from Supabase DB.
 - `store/useTaxonomyStore.ts` — Zustand store caching taxonomy data.
 
-**Key pages**: `/entrainement` (training), `/duel` (1v1 duel), `/progression` (progress), `/flashcards`, `/ds` (mock exams), `/classement` (leaderboard).
+**Key pages**: `/entrainement` (training, including chapter flashcards), `/duel` (1v1 duel), `/progression` (progress), `/ds` (mock exams), `/classement` (leaderboard).
 
 ### Backend (`backend/`)
 

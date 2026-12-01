@@ -232,9 +232,6 @@ Liste les défis en attente (reçus), l'historique des duels terminés, et perme
 #### `/duel/active/[id]` — Duel en cours
 Interface de jeu temps réel. Connectée au serveur Colyseus via WebSocket. Affiche l'exercice, le score des deux joueurs, le timer et l'état d'avancement.
 
-#### `/flashcards` — Flashcards
-Mode mémorisation par chapitre. Questions/réponses rapides, chargées depuis la table `flashcards`.
-
 #### `/ds` — Devoirs Surveillés (liste)
 Liste les assignations créées ou reçues.
 
