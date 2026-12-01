@@ -33,7 +33,7 @@ assert.equal(claims.ref,'tksvbkvfusrnxulpahky');assert.equal(claims.role,'servic
 const env = { ...process.env, ...config, ...engine.environment, NODE_ENV: 'development',
   SUPABASE_SERVICE_ROLE_KEY: server.SUPABASE_SERVICE_KEY, SUPABASE_SERVICE_KEY: server.SUPABASE_SERVICE_KEY, SUPABASE_URL: config.NEXT_PUBLIC_SUPABASE_URL,
   DATABASE_URL: '', ADMIN_API_SECRET: '', NEXT_PUBLIC_API_URL: '', NEXT_PUBLIC_COLYSEUS_URL: 'http://127.0.0.1:1',
-  SCHEDULER_ENABLED: 'false', NEXT_PUBLIC_GA_ID: '', NOVLEARN_ENGINE_ENABLED:'true',NEXT_PUBLIC_ENGINE_ENABLED:'true',
+  SCHEDULER_ENABLED: 'false', NOVLEARN_ENGINE_ENABLED:'true',NEXT_PUBLIC_ENGINE_ENABLED:'true',
   NEXT_PUBLIC_COLYSEUS_URL:'ws://127.0.0.1:2568',APP_ENV:'development',DEBUG:'False',CORS_ORIGINS:'http://127.0.0.1:3000' };
 const backend=spawn(path.join(root,'backend/.venv/Scripts/python.exe'),['-m','uvicorn','main:app','--host','127.0.0.1','--port','8011'],
  {cwd:path.join(root,'backend'),env:{...env,PORT:'8011'},stdio:'inherit',windowsHide:true});
