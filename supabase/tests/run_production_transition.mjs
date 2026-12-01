@@ -2,7 +2,7 @@
 // No environment files, hosted URLs, production data or Admin source edits.
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -31,6 +31,22 @@ function denied(where, query, role) { assert.throws(() => sql(where, query, role
 const inspect = (kind, id) => value('target',`SELECT novlearn_admin_private.inspect_catalogue_sync_item(${lit(kind)},${lit(id)})`,'novlearn_publication_executor');
 const apply = (batch, hash, items) => value('target',`SELECT novlearn_admin_private.apply_catalogue_sync_batch(${lit(batch)},${lit(hash)},${json(items)})`,'novlearn_publication_executor');
 const observe = (batch, hash) => value('target',`SELECT novlearn_admin_private.observe_catalogue_sync_batch(${lit(batch)},${lit(hash)})`,'novlearn_publication_executor');
+
+function submitConcurrentBatch(batch, hash, items) {
+ return new Promise((resolve, reject) => {
+  const child=spawn('docker',['exec','-i',targetContainer,'psql','-X','-q','-At','-U','supabase_admin',
+   '-d',targetDB,'-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose'],{windowsHide:true});
+  let stdout='',stderr='';
+  child.stdout.on('data',data=>{stdout+=data;});
+  child.stderr.on('data',data=>{stderr+=data;});
+  child.on('error',reject);
+  child.on('close',status=>resolve({pid:stdout.split('\n')[0].trim(),status,stderr}));
+  child.stdin.end(`SET ROLE novlearn_publication_executor;
+   SET statement_timeout='10s';
+   SELECT pg_backend_pid();
+   SELECT novlearn_admin_private.apply_catalogue_sync_batch(${lit(batch)},${lit(hash)},${json(items)});`);
+ });
+}
 
 try {
  docker(['exec',targetContainer,'createdb','-U','supabase_admin','-O','postgres',targetDB]);
@@ -133,7 +149,22 @@ try {
  assert.equal(observe(conflictBatch,conflictHash).state,'not_applied');
  assert.equal(sql('target','SELECT count(*) FROM novlearn_admin_private.catalogue_sync_target_receipts'),'1');
  pass('idempotence, divergent digest, immutable revision conflict and atomic rollback');
- const archive={kind:'exercise',catalogId:catalog.exercise,fingerprint:'b'.repeat(64),action:'archive',versionId:randomUUID(),revision:1,definition:sourceDef,dependencies:[]};
+
+ const nextDefinition=structuredClone(sourceDef);
+ nextDefinition.revision='2';
+ nextDefinition.title='Concurrent publication revision two';
+ const nextPayload={...payload('exercise',{...payloads[0].data,revision:2,definition:nextDefinition},dependencies),revision:2};
+ const nextItems=[{payload:nextPayload,inspection:inspect('exercise',catalog.exercise)}];
+ const nextHash=digest(nextItems),nextBatches=[randomUUID(),randomUUID()];
+ const race=await Promise.all(nextBatches.map(id=>submitConcurrentBatch(id,nextHash,nextItems)));
+ assert(race.every(entry=>/^\d+$/.test(entry.pid)) && race[0].pid!==race[1].pid);
+ assert.equal(race.filter(entry=>entry.status===0).length,1);
+ assert.match(race.find(entry=>entry.status!==0).stderr,/\b40001\b/);
+ assert.deepEqual(nextBatches.map(id=>observe(id,nextHash).state).sort(),['committed','not_applied']);
+ assert.equal(sql('target','SELECT count(*) FROM exercise_versions WHERE exercise_id=1 AND revision=2'),'1');
+ pass('a second published exercise revision is serialized across independent PostgreSQL sessions');
+
+ const archive={kind:'exercise',catalogId:catalog.exercise,fingerprint:'b'.repeat(64),action:'archive',versionId:randomUUID(),revision:2,definition:nextDefinition,dependencies:[]};
  apply(randomUUID(),'c'.repeat(64),[{payload:archive,inspection:inspect('exercise',catalog.exercise)}]);
  assert.equal(sql('target','SELECT count(*) FROM exercises','anon'),'0');
  assert.equal(sql('target',`SELECT public.get_random_exercise('Synthetic historical chapter','easy') IS NULL`),'t');
