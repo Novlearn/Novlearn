@@ -3,6 +3,7 @@ import type { ExerciseInstance, JsonObject } from "novlearn-exercise-engine";
 import definition from "./fixtures/engine-pilot-definition.json";
 import definitions from "./fixtures/engine-pilots.json";
 vi.mock("server-only", () => ({}));
+const readProfile = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({ owner: "owner", role: "user", authError: false, active: true, versionStatus: null as "draft" | "ready" | null, canonical: true, shadow:false, index: 0, seed: 42, gradeOverride: null as any, rows: [] as any[], official: null as ExerciseInstance | null, calls: 0 }));
 vi.mock("node:crypto", async (original) => ({ ...await original<typeof import("node:crypto")>(), randomInt: () => state.seed }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: vi.fn() }) }));
@@ -12,8 +13,10 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { getUser
             const filters: Record<string, any> = {};
             let insertion: any;
             const data = () => {
-                if (table === "profiles")
+                if (table === "profiles") {
+                    readProfile();
                     return { role: state.role };
+                }
                 if (table === "exercises")
                     return { id: 122, title: "[PILOTE ADMIN M1-01] Test", catalog_id: state.canonical ? "catalog" : null, active_version_id: state.active ? "version" : null, competences: [], difficulty: "Facile" };
                 if (table === "exercise_versions") {
@@ -116,6 +119,7 @@ it("does not open a draft-only Staging exercise", async () => {
 });
 it("refuses foreign origins and invalid authentication", async () => { expect((await handleLearnerExercise(req({ action: "open", exerciseId: "122" }, "https://other.test"))).status).toBe(403); state.authError = true; expect((await handleLearnerExercise(req({ action: "open", exerciseId: "122" }))).status).toBe(401); });
 it("generates once, exposes only the projection and restores the stored instance", async () => {
+    readProfile.mockClear();
     const r = await handleLearnerExercise(req({ action: "open", exerciseId: "122" }));
     expect(r.status).toBe(200);
     const body = await r.json();
@@ -127,8 +131,19 @@ it("generates once, exposes only the projection and restores the stored instance
     const again = await handleLearnerExercise(req({ action: "resume", sessionId: body.session.sessionId }));
     expect((await again.json()).session.instance).toEqual(body.session.instance);
     expect(state.calls).toBe(calls);
+    expect(readProfile).not.toHaveBeenCalled();
     state.owner = "other";
     expect((await handleLearnerExercise(req({ action: "resume", sessionId: body.session.sessionId }))).status).toBe(404);
+});
+it("still loads the profile on the auth route", async () => {
+    readProfile.mockClear();
+    const request = new Request("http://127.0.0.1:3000/api/exercises/auth", {
+        headers: { authorization: "Bearer synthetic" },
+    });
+    const response = await handleLearnerExercise(request, true);
+    expect(response.status).toBe(200);
+    expect((await response.json()).profile).toEqual({ role: "user" });
+    expect(readProfile).toHaveBeenCalledTimes(1);
 });
 it("restores an instance while that owner already has a calculation in progress",async()=>{
     const opened=await(await handleLearnerExercise(req({action:"open",exerciseId:"122"}))).json();

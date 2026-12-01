@@ -5,7 +5,7 @@ from postgrest import SyncPostgrestClient
 
 from helpers import make_supabase
 from exercise_availability import available_exercises
-from recommandation import _fallback_random_exercise, _get_exercise_result, recommander_exercice
+from recommandation import _fallback_random_exercise, recommander_exercice
 from chapter_selection import _get_chapters_with_exercises
 from chapter_placement_test import _get_first_test_exercise, _restore_test_exercise_from_state
 from ds import recommander_exercice_ds
@@ -27,7 +27,6 @@ def test_all_server_selectors(monkeypatch, canonical, active, expected):
                        competences=[{"id": "comp", "name": "comp"}])
     paths = [
         lambda: _fallback_random_exercise(sb, None),
-        lambda: _get_exercise_result(sb, 9, "comp", 0),
         lambda: recommander_exercice(sb, "synthetic"),
         lambda: recommander_exercice_ds(sb, "synthetic", ["comp"], 0),
         lambda: _get_first_test_exercise(sb, "synthetic", "Chapter", {"comp": [[9], [], []]}, [("comp", 10)]),

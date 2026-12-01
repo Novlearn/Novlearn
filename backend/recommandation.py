@@ -77,23 +77,19 @@ def _pick_exercise_id(ids: list[int]) -> int | None:
 
 
 def _get_exercise_result(
-    supabase_client: Any, eid: int | None, c: str | None, lvl: int | None
+    competences_par_exercice: dict[int, list[str]],
+    eid: int | None,
+    c: str | None,
+    lvl: int | None,
 ) -> dict | None:
-    """Get exercise result dict with competences array."""
+    """Build the result from the already loaded candidate."""
     if eid is None or c is None:
         return None
-    # Get competences array for this exercise
-    ex_data = available_exercises(supabase_client, "competences").eq("id", eid).maybe_single().execute()
-    if not ex_data.data:
-        return None
-    exercise_competences = ex_data.data.get("competences") if ex_data.data else []
-    if not isinstance(exercise_competences, list):
-        exercise_competences = [c] if c else []  # Fallback to single competence
-    
+
     return {
         "exercise_id": eid,
         "competence_id": c,  # Keep for backward compatibility
-        "competences": exercise_competences,  # Array of competences
+        "competences": competences_par_exercice[eid],  # Array of competences
         "difficulty_level": lvl,
         "difficulty": DIFFICULTY_BY_LEVEL[lvl] if lvl is not None else "easy",
     }
@@ -201,15 +197,17 @@ def recommander_exercice(
         "easy": 0, "medium": 1, "hard": 2,
         "Facile": 0, "Moyen": 1, "Difficile": 2,
     }
+    competences_par_exercice: dict[int, list[str]] = {}
     for row in r_ex.data or []:
-        # competences is an array, iterate through it
-        exercise_competences = row.get("competences") or []
-        if not isinstance(exercise_competences, list):
-            exercise_competences = []
+        exercise_competences = row.get("competences")
+        if not isinstance(exercise_competences, list) or not exercise_competences:
+            continue
+        eid = row["id"]
+        idx = diff_to_idx.get(row.get("difficulty"), 0)
+        competences_par_exercice[eid] = exercise_competences
         for cid in exercise_competences:
             if cid and cid in exos_par_comp:
-                idx = diff_to_idx.get(row.get("difficulty"), 0)
-                exos_par_comp[cid][idx].append(row["id"])
+                exos_par_comp[cid][idx].append(eid)
 
     # Ne garder que les compétences qui ont au moins un exo
     competences_avec_exos = {
@@ -283,7 +281,7 @@ def recommander_exercice(
             rnd = random.random()
             niv = _choisir_difficulte(rnd, CONF_EASY_MAX_VERY_LOW, CONF_MEDIUM_MAX_VERY_LOW)
             eid, c, lvl = choisir(cid, niv)
-            result = _get_exercise_result(supabase_client, eid, c, lvl)
+            result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
             if result:
                 return result
             elif eid is not None:
@@ -299,7 +297,7 @@ def recommander_exercice(
                     ratio, CONF_EASY_MAX_VERY_LOW, CONF_MEDIUM_MAX_VERY_LOW
                 )
                 eid, c, lvl = choisir(cid, niv)
-                result = _get_exercise_result(supabase_client, eid, c, lvl)
+                result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
                 if result:
                     return result
                 elif eid is not None:
@@ -317,7 +315,7 @@ def recommander_exercice(
                 rnd = random.random()
                 niv = _choisir_difficulte(rnd, CONF_EASY_MAX_LOW, CONF_MEDIUM_MAX_LOW)
                 eid, c, lvl = choisir(cid, niv)
-                result = _get_exercise_result(supabase_client, eid, c, lvl)
+                result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
                 if result:
                     return result
                 elif eid is not None:
@@ -330,7 +328,7 @@ def recommander_exercice(
             cid, ratio = non_acquises[n_non - 1]
             niv = _choisir_difficulte(ratio, CONF_EASY_MAX_LOW, CONF_MEDIUM_MAX_LOW)
             eid, c, lvl = choisir(cid, niv)
-            result = _get_exercise_result(supabase_client, eid, c, lvl)
+            result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
             if result:
                 return result
             elif eid is not None:
@@ -348,7 +346,7 @@ def recommander_exercice(
                 rnd = random.random()
                 niv = _choisir_difficulte(rnd, CONF_EASY_MAX_MID, CONF_MEDIUM_MAX_MID)
                 eid, c, lvl = choisir(cid, niv)
-                result = _get_exercise_result(supabase_client, eid, c, lvl)
+                result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
                 if result:
                     return result
                 elif eid is not None:
@@ -361,7 +359,7 @@ def recommander_exercice(
             cid, ratio = non_acquises[n_non // 2]
             niv = _choisir_difficulte(ratio, CONF_EASY_MAX_LOW, CONF_MEDIUM_MAX_LOW)
             eid, c, lvl = choisir(cid, niv)
-            result = _get_exercise_result(supabase_client, eid, c, lvl)
+            result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
             if result:
                 return result
             elif eid is not None:
@@ -379,7 +377,7 @@ def recommander_exercice(
                 rnd = random.random()
                 niv = 1 if rnd < CONF_MEDIUM_MAX_HIGH else 2
                 eid, c, lvl = choisir(cid, niv)
-                result = _get_exercise_result(supabase_client, eid, c, lvl)
+                result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
                 if result:
                     # Override difficulty if needed
                     if lvl is not None and lvl >= 1:
@@ -389,7 +387,7 @@ def recommander_exercice(
             cid, ratio = non_acquises[0]
             niv = _choisir_difficulte(ratio, CONF_EASY_MAX_HIGH, CONF_MEDIUM_MAX_HIGH)
             eid, c, lvl = choisir(cid, niv)
-            result = _get_exercise_result(supabase_client, eid, c, lvl)
+            result = _get_exercise_result(competences_par_exercice, eid, c, lvl)
             if result:
                 return result
             elif eid is not None:

@@ -178,7 +178,7 @@ class TestRecommandationExercice:
             ],
             exercises=(
                 [
-                    {"id": 101, "competences": ["comp_faible"], "difficulty": "easy", "chapter": "ch"},
+                    {"id": 101, "competences": ["comp_faible", "comp_forte"], "difficulty": "easy", "chapter": "ch"},
                     {"id": 202, "competences": ["comp_forte"],  "difficulty": "easy", "chapter": "ch"},
                 ],
                 {"competences": ["comp_faible"]},
@@ -187,6 +187,8 @@ class TestRecommandationExercice:
         result = recommander_exercice(client, "u1")
         assert result is not None
         assert result["exercise_id"] == 101
+        assert result["competences"] == ["comp_faible", "comp_forte"]
+        assert sum(call.args == ("exercises",) for call in client.table.call_args_list) == 1
 
     def test_very_low_streak_uses_acquired_competence(self, monkeypatch):
         """streak < STREAK_VERY_LOW=-5 + compétences acquises → exercice sur comp acquise."""

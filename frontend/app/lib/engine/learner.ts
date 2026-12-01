@@ -12,7 +12,7 @@ import type { ExerciseSession, QuestionResult } from "./learnerTypes";
 import { GUEST_EXERCISE_LIMIT } from "../guestLimits";
 import { ENGINE_ARTIFACT_SHA256 } from "./artifact";
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Authorization, Origin" };
-export async function learnerIdentity(request: Request) {
+async function learnerIdentity(request: Request, includeProfile: boolean) {
     const config = engineConfiguration();
     if (process.env.NOVLEARN_ENGINE_ENABLED !== "true")
         throw new EngineError(503, "Service d’exercices indisponible.");
@@ -30,8 +30,10 @@ export async function learnerIdentity(request: Request) {
     const { data, error } = await client.auth.getUser(token);
     if (error || !data.user)
         throw new EngineError(401, "Connexion requise.");
-    const profile = await client.from("profiles").select("*").eq("id", data.user.id).maybeSingle();
-    if (profile.error)
+    const profile = includeProfile
+        ? await client.from("profiles").select("*").eq("id", data.user.id).maybeSingle()
+        : null;
+    if (profile?.error)
         throw new EngineError(503, "Profil indisponible.");
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!key)
@@ -44,7 +46,7 @@ export async function learnerIdentity(request: Request) {
     }
     else if (!key.startsWith("sb_secret_"))
         throw new EngineError(503, "Configuration serveur refusée.");
-    return { user: data.user, profile: profile.data, admin: createClient(config.supabaseUrl, key, { global, auth: { persistSession: false, autoRefreshToken: false } }) };
+    return { user: data.user, profile: profile?.data ?? null, admin: createClient(config.supabaseUrl, key, { global, auth: { persistSession: false, autoRefreshToken: false } }) };
 }
 type Saved = {
     id: string;
@@ -190,18 +192,24 @@ function attachGraphPlot(
     });
     target.plot = { version: "cortex-samples-v1", xMin, xMax, values };
 }
-async function transition(admin: SupabaseClient, s: Saved, status: string) {
+type SessionRevision = Pick<Saved, "id" | "owner_id" | "revision" | "state">;
+
+async function persistTransition(admin: SupabaseClient, s: SessionRevision, status: string) {
     const r = await admin.rpc("engine_transition_session", { p_id: s.id, p_owner: s.owner_id, p_revision: s.revision, p_state: s.state, p_status: status });
     if (r.error?.code === "40001")
         throw new EngineError(409, "La réponse a déjà été traitée. Rechargez l’exercice.");
     checked(r);
+}
+
+async function transition(admin: SupabaseClient, s: Saved, status: string) {
+    await persistTransition(admin, s, status);
     s.status = status;
     s.revision++;
     return view(s);
 }
 export async function handleLearnerExercise(request: Request, authOnly = false) {
     try {
-        const identity = await learnerIdentity(request);
+        const identity = await learnerIdentity(request, authOnly);
         if (authOnly)
             return NextResponse.json({ user: identity.user, profile: identity.profile }, { headers });
         if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
@@ -234,7 +242,7 @@ export async function handleLearnerExercise(request: Request, authOnly = false) 
         }
         if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => !["action", "exerciseId", "sessionId", "questionId", "answer", "mode", "dsId", "countPoints", "trackAbandon"].includes(k)))
             throw new EngineError(400, "Requête invalide.");
-        const { admin, user, profile } = identity;
+        const { admin, user } = identity;
         const execute = async () => {
             if (body.action === "open") {
                 if (user.is_anonymous) {
@@ -273,9 +281,9 @@ export async function handleLearnerExercise(request: Request, authOnly = false) 
                     if (!ds || Date.parse(ds.deadline) <= Date.now() || !(parent.competences ?? []).some((c: string) => ds.competence_ids.includes(c)))
                         throw new EngineError(403, "Exercice hors du DS.");
                 }
-                const expired = checked(await admin.from("engine_exercise_sessions").select("*").eq("owner_id", user.id).eq("status", "active").lt("expires_at", new Date().toISOString()).limit(16)) as Saved[];
+                const expired = checked(await admin.from("engine_exercise_sessions").select("id,owner_id,revision,state").eq("owner_id", user.id).eq("status", "active").lt("expires_at", new Date().toISOString()).limit(16)) as SessionRevision[];
                 for (const old of expired)
-                    await transition(admin, old, "abandoned");
+                    await persistTransition(admin, old, "abandoned");
                 const previous = checked(await admin.from("engine_exercise_sessions").select("*").eq("owner_id", user.id).eq("exercise_id", parent.id).eq("status", "active").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(10)) as Saved[];
                 const existing = previous.find(s => s.exercise_version_id === version.id && s.metadata.engineArtifactSha256 === ENGINE_ARTIFACT_SHA256 && s.metadata.mode === mode && s.metadata.dsId === (body.dsId ?? null));
                 if (existing)
@@ -304,8 +312,10 @@ export async function handleLearnerExercise(request: Request, authOnly = false) 
                 if (!safeProjection(projected))
                     throw new EngineError(422, "Rendu de cet exercice indisponible.");
                 const metadata = { engineArtifactSha256: ENGINE_ARTIFACT_SHA256, title: parent.title, app_title: parent.app_title, chapter: parent.chapter, difficulty: parent.difficulty, competences: parent.competences ?? [], mode, dsId: body.dsId ?? null, preview, guest: !!user.is_anonymous, countPoints: !user.is_anonymous && body.countPoints === true, trackAbandon: body.trackAbandon === true };
-                const saved = checked(await admin.from("engine_exercise_sessions").insert({ id, owner_id: user.id, exercise_id: parent.id, exercise_version_id: version.id, definition_sha256: version.definition_sha256, official: generated.value, public_instance: projected, metadata }).select("*").single()) as Saved;
-                return { kind: "engine", session: view(saved) };
+                const snapshot = { id, owner_id: user.id, exercise_id: parent.id, exercise_version_id: version.id, definition_sha256: version.definition_sha256, official: generated.value, public_instance: projected, metadata };
+                const saved = checked(await admin.from("engine_exercise_sessions").insert(snapshot)
+                    .select("state,revision,status,expires_at").single()) as Pick<Saved, "state" | "revision" | "status" | "expires_at">;
+                return { kind: "engine", session: view({ ...snapshot, ...saved }) };
             }
             if (!uuid(body.sessionId))
                 throw new EngineError(400, "Instance invalide.");
