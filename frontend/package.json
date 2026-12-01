@@ -29,6 +29,7 @@
     "next": "^15.5.12",
     "next-themes": "^0.4.6",
     "novlearn-exercise-engine": "file:vendor/novlearn-exercise-engine-0.2.3.tgz",
+    "posthog-js": "1.456.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-joyride": "^3.0.0-7",

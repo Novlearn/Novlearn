@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "../lib/analytics";
 import { Session, User } from "@supabase/supabase-js";
 import {
   createContext,
@@ -238,6 +239,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (!error && data.user) {
+      if (data.user.identities?.length) {
+        void track({ name: "signup_completed" }, data.user.id);
+      }
       await supabase
         .from("profiles")
         .update({
