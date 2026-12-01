@@ -8,9 +8,10 @@ User=YOUR_USERNAME
 WorkingDirectory=/opt/novlearn/frontend
 Environment="NODE_ENV=production"
 Environment="PORT=3000"
+EnvironmentFile=/opt/novlearn/engine.env
 Environment="PATH=/usr/bin:/bin:/usr/local/bin"
 # Utiliser node directement avec le script start de Next.js
-# Utiliser 'node' depuis le PATH pour utiliser la version installée (>= 20)
+# Le workflow vérifie Node 24.19+ (<25) sur ce PATH avant le déploiement.
 ExecStart=/usr/bin/env node node_modules/.bin/next start
 Restart=always
 RestartSec=10

@@ -9,6 +9,7 @@ WorkingDirectory=/opt/novlearn/duel-server
 Environment="NODE_ENV=production"
 Environment="PORT=2567"
 EnvironmentFile=/opt/novlearn/duel-server/.env
+EnvironmentFile=/opt/novlearn/engine.env
 Environment="PATH=/usr/bin:/bin:/usr/local/bin"
 ExecStart=/usr/bin/env node dist/app.config.js
 Restart=always
