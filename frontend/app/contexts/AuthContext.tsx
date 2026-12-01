@@ -8,6 +8,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import posthog from "posthog-js";
 import { supabase } from "../lib/supabase";
 
 interface Profile {
@@ -53,6 +54,25 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function identifyUser(user: User) {
+  if (user.is_anonymous) return;
+
+  const firstName = user.user_metadata?.first_name;
+  const lastName = user.user_metadata?.last_name;
+  const fullName = user.user_metadata?.full_name ?? user.user_metadata?.name;
+  const name =
+    typeof fullName === "string"
+      ? fullName
+      : [firstName, lastName].filter(
+          (value): value is string => typeof value === "string",
+        ).join(" ") || undefined;
+
+  posthog.identify(user.id, {
+    ...(user.email ? { email: user.email } : {}),
+    ...(name ? { name } : {}),
+  });
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -104,6 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSession(session);
           setUser(session?.user ?? null);
 
+          if (session?.user) identifyUser(session.user);
+
           if (session?.user && !session.user.is_anonymous) {
             // On lance la récupération du profil SANS attendre (fire and forget)
             // Les invités (anonymes) n'ont pas de profil — on saute cet appel.
@@ -132,6 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
 
       if (session?.user) {
+        if (event === "SIGNED_IN") identifyUser(session.user);
+
         // Logique de mise à jour Google (inchangée mais optimisée)
         if (
           event === "SIGNED_IN" &&
@@ -146,6 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           fetchProfile(session.user.id);
         }
       } else if (event === "SIGNED_OUT") {
+        posthog.reset();
         setProfile(null);
       }
     });

@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronRight, Loader2, BookOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import posthog from "posthog-js";
 import { Layout } from "../../components/Layout";
 import { useAuth } from "../../contexts/AuthContext";
 import { dsApi } from "../../lib/api";
@@ -93,6 +94,12 @@ function NouveauDSPage() {
         new Date(deadline).toISOString(),
         Array.from(selectedIds),
       );
+      posthog.capture("study_plan_created", {
+        competencies_count: selectedIds.size,
+        days_until_deadline: Math.ceil(
+          (new Date(deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
+        ),
+      });
       router.push(`/ds/${ds.id}`);
     } catch (e: any) {
       setError(e.message || "Erreur lors de la création du DS");
