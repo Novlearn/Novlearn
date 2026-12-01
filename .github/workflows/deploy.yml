@@ -3,15 +3,152 @@ name: Deploy to VPS
 on:
   push:
     branches: [develop, main]
+  workflow_dispatch:
 
 jobs:
+  repair_staging_exercises:
+    name: Repair staging exercise routing
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions: {}
+    timeout-minutes: 5
+    # Both virtual hosts share one Apache config and service.
+    concurrency:
+      group: novlearn-production-vps
+      cancel-in-progress: false
+    steps:
+      - name: Patch and verify the active staging virtual host
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 3m
+          script: |
+            set -eu
+            config=/etc/apache2/sites-available/novlearn.fr-le-ssl.conf
+            enabled=/etc/apache2/sites-enabled/novlearn.fr-le-ssl.conf
+            if [ "$(readlink -f "$enabled")" != "$config" ] || [ ! -f "$config" ]; then
+              echo "The expected HTTPS virtual host is not enabled." >&2
+              exit 1
+            fi
+
+            probe_staging() {
+              curl -sS --noproxy '*' --max-time 10 --output /dev/null --write-out '%{http_code}' \
+                --resolve staging.novlearn.fr:443:127.0.0.1 "$@"
+            }
+
+            expect_unauthorized() {
+              if [ "$2" != 401 ]; then
+                echo "$1: expected HTTP 401, got $2" >&2
+                return 1
+              fi
+              echo "$1: HTTP 401"
+            }
+
+            verify_routes() {
+              exercises=$(probe_staging https://staging.novlearn.fr/api/exercises) &&
+                expect_unauthorized /api/exercises "$exercises" &&
+                run=$(probe_staging -H 'Content-Type: application/json' --data '{}' https://staging.novlearn.fr/run) &&
+                expect_unauthorized /run "$run"
+            }
+
+            upstream=$(curl -sS --noproxy '*' --max-time 10 --output /dev/null --write-out '%{http_code}' \
+              -H 'Host: staging.novlearn.fr' http://localhost:3001/api/exercises)
+            expect_unauthorized 'Next.js /api/exercises' "$upstream"
+            run=$(probe_staging -H 'Content-Type: application/json' --data '{}' https://staging.novlearn.fr/run)
+            expect_unauthorized /run "$run"
+
+            scratch=$(mktemp -d)
+            pending=
+            trap 'rm -rf -- "$scratch"; if [ -n "$pending" ]; then sudo -n rm -f -- "$pending"; fi' EXIT
+            sudo -n cat "$config" > "$scratch/original"
+
+            # Buffer the file so unexpected shapes fail before any change on disk.
+            if ! awk '
+              { lines[NR] = $0 }
+              tolower($1) == "<virtualhost" { start = NR }
+              tolower($1) == "servername" && $2 == "staging.novlearn.fr" {
+                if (!start) exit 1
+                staging_start = start
+                staging_hosts++
+              }
+              tolower($1) == "</virtualhost>" {
+                if (start && start == staging_start) staging_end = NR
+                start = 0
+              }
+              END {
+                if (staging_hosts != 1 || !staging_end) exit 1
+                target = "http://localhost:3001/api/exercises"
+                for (i = staging_start; i <= staging_end; i++) {
+                  split(lines[i], part)
+                  directive = tolower(part[1])
+                  if (directive == "proxypass" && part[2] == "/api") {
+                    if (anchor || part[3] != "http://localhost:8011/api") exit 1
+                    anchor = i
+                  }
+                  if (part[2] != "/api/exercises") continue
+                  if (directive == "proxypass") {
+                    if (forward || part[3] != target) exit 1
+                    forward = i
+                  }
+                  if (directive == "proxypassreverse") {
+                    if (reverse || part[3] != target) exit 1
+                    reverse = i
+                  }
+                }
+                if (!anchor || (forward || reverse) && (!forward || !reverse || forward >= anchor || reverse >= anchor)) exit 1
+                for (i = 1; i <= NR; i++) {
+                  if (i == anchor && !forward) {
+                    match(lines[i], /^[[:space:]]*/)
+                    indent = substr(lines[i], 1, RLENGTH)
+                    print indent "ProxyPass /api/exercises " target
+                    print indent "ProxyPassReverse /api/exercises " target
+                  }
+                  print lines[i]
+                }
+              }
+            ' "$scratch/original" > "$scratch/candidate"; then
+              echo "Unexpected staging virtual host or proxy rules; no changes made." >&2
+              exit 1
+            fi
+
+            sudo -n apachectl configtest
+            if cmp -s "$scratch/original" "$scratch/candidate"; then
+              if ! verify_routes; then
+                sudo -n systemctl reload apache2
+                verify_routes
+              fi
+              exit 0
+            fi
+
+            backup=$(sudo -n mktemp /root/novlearn-staging-apache.XXXXXXXX.conf)
+            sudo -n cp -a -- "$config" "$backup"
+            echo "Apache backup: $backup"
+
+            pending=$(sudo -n mktemp "${config}.XXXXXXXX")
+            sudo -n cp -a -- "$backup" "$pending"
+            sudo -n tee "$pending" < "$scratch/candidate" > /dev/null
+            sudo -n mv -T -- "$pending" "$config"
+            if sudo -n apachectl configtest && sudo -n systemctl reload apache2 && verify_routes; then
+              exit 0
+            fi
+
+            echo "Staging verification failed; restoring Apache config." >&2
+            sudo -n cp -a -- "$backup" "$pending"
+            sudo -n mv -T -- "$pending" "$config"
+            sudo -n apachectl configtest
+            sudo -n systemctl reload apache2
+            exit 1
+
   # ---- STAGING: only on push to develop ----
   deploy_staging:
     runs-on: ubuntu-latest
     environment: staging
     # Avoid running staging deploy for PR checks / merge refs.
     # We only deploy staging on direct pushes to the develop branch.
-    if: github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
 
     steps:
       - name: Checkout code
@@ -311,7 +448,7 @@ jobs:
       APP_ENV: production
       NOVLEARN_ENGINE_ENABLED: ${{ vars.NOVLEARN_ENGINE_ENABLED || 'false' }}
     # Avoid running production deploy for PR checks / merge refs.
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     steps:
       - name: Checkout code
