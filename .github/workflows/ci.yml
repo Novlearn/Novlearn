@@ -69,4 +69,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: node --test ../scripts/validate-deployment-env.test.mjs ../scripts/probe-engine-vps-staging.test.mjs
+      - run: node --test ../scripts/validate-deployment-env.test.mjs ../scripts/probe-engine-vps-staging.test.mjs ../scripts/probe-engine-vps-production.test.mjs

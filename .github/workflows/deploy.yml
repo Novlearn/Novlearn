@@ -304,6 +304,9 @@ jobs:
   deploy_production:
     runs-on: ubuntu-latest
     environment: production
+    env:
+      APP_ENV: production
+      NOVLEARN_ENGINE_ENABLED: ${{ vars.NOVLEARN_ENGINE_ENABLED || 'false' }}
     # Avoid running production deploy for PR checks / merge refs.
     if: github.ref == 'refs/heads/main'
 
@@ -349,14 +352,19 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24.19.0"
           cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            duel-server/package-lock.json
 
-      # Use npm install instead of npm ci to avoid lockfile sync false positives (e.g. ajv nested deps)
       - name: Install frontend dependencies
         working-directory: ./frontend
-        run: npm install --prefer-offline --no-audit
+        run: npm ci --no-audit
+
+      - name: Verify exact Engine package
+        working-directory: ./frontend
+        run: npm run verify:engine
 
       - name: Build frontend
         working-directory: ./frontend
@@ -374,7 +382,7 @@ jobs:
       - name: Build duel-server
         working-directory: ./duel-server
         run: |
-          npm install --prefer-offline --no-audit
+          npm ci --no-audit
           npm run build
 
       - name: Create .env file for backend
@@ -399,10 +407,58 @@ jobs:
 
       - name: Create .env file for duel-server
         run: |
+          umask 077
           echo "# Novlearn Duel-server (Colyseus) Configuration" > duel-server/.env
           echo "PORT=2567" >> duel-server/.env
           echo "SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}" >> duel-server/.env
           echo "SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }}" >> duel-server/.env
+
+      - name: Prepare read-only Engine probe
+        id: engine_probe
+        run: |
+          sha256=$(node --input-type=module -e 'import { ENGINE_ARTIFACT_SHA256 } from "./frontend/app/lib/engine/artifact.ts"; console.log(ENGINE_ARTIFACT_SHA256)')
+          probe_script=$(base64 -w0 scripts/probe-engine-vps-production.mjs)
+          printf 'sha256=%s\nscript=%s\n' "$sha256" "$probe_script" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare production Node runtime
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            # Use the same PATH as the production systemd units.
+            export PATH="/usr/bin:/bin:/usr/local/bin"
+            node_supported() {
+              node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major === 24 && minor >= 19 ? 0 : 1)'
+            }
+            if ! command -v node >/dev/null || ! node_supported || ! command -v npm >/dev/null; then
+              curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -
+              sudo apt-get install -y nodejs
+              hash -r
+            fi
+            if ! node_supported || ! command -v npm >/dev/null; then
+              echo "Production requires Node 24.19+ (<25) and npm on the systemd PATH" >&2
+              exit 1
+            fi
+
+      - name: Check Engine before replacing production application files
+        uses: appleboy/ssh-action@master
+        env:
+          ENGINE_URL: ${{ secrets.ENGINE_URL }}
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+          EXPECTED_ENGINE_SHA256: ${{ steps.engine_probe.outputs.sha256 }}
+          ENGINE_PROBE_SCRIPT: ${{ steps.engine_probe.outputs.script }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: NOVLEARN_ENGINE_ENABLED,ENGINE_URL,ENGINE_TOKEN,EXPECTED_ENGINE_SHA256,ENGINE_PROBE_SCRIPT
+          script: |
+            set -euo pipefail
+            export PATH="/usr/bin:/bin:/usr/local/bin"
+            printf '%s' "$ENGINE_PROBE_SCRIPT" | base64 --decode | node --input-type=module
 
       - name: Clean stale frontend source files on VPS
         uses: appleboy/ssh-action@master
@@ -424,7 +480,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "frontend/**,frontend/.next/**,backend/**,backend/.env,duel-server/**,deploy.sh"
+          source: "frontend/**,frontend/.next/**,backend/**,backend/.env,duel-server/**,duel-server/.env,deploy.sh"
           target: "/opt/novlearn"
           strip_components: 0
 
@@ -548,39 +604,34 @@ jobs:
 
       - name: Setup and deploy application
         uses: appleboy/ssh-action@master
+        env:
+          ENGINE_URL: ${{ secrets.ENGINE_URL }}
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          # Default appleboy command_timeout is 10m; deploy.sh (pip + npm ci + duel-server build) exceeds it.
+          envs: APP_ENV,NOVLEARN_ENGINE_ENABLED,ENGINE_URL,ENGINE_TOKEN
+          # Default appleboy command_timeout is 10m; deploy.sh can take longer.
           command_timeout: 30m
           script: |
+            set -euo pipefail
+            export PATH="/usr/bin:/bin:/usr/local/bin"
             sudo mkdir -p /opt/novlearn
             sudo chown -R $USER:$USER /opt/novlearn
 
-            # Installer Node.js et npm si nécessaire
-            if ! command -v node &> /dev/null || ! command -v npm &> /dev/null; then
-              echo "📦 Installation de Node.js et npm..."
-              curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-              sudo apt-get install -y nodejs
-              if ! command -v npm &> /dev/null; then
-                sudo apt-get install -y npm
-              fi
+            # systemd injects this private file into both Node processes, never the CI build.
+            if [ "$NOVLEARN_ENGINE_ENABLED" = 'false' ]; then
+              ENGINE_URL=
+              ENGINE_TOKEN=
             fi
-
-            NODE_PATH=$(which node 2>/dev/null || echo "/usr/bin/node")
-            NPM_PATH=$(which npm 2>/dev/null || echo "/usr/bin/npm")
-
-            export PATH="/usr/bin:/usr/local/bin:$PATH"
-
-            if [ -f "$NODE_PATH" ]; then
-              NODE_DIR=$(dirname "$NODE_PATH")
-              export PATH="$NODE_DIR:$PATH"
-            fi
-            if [ -f "$NPM_PATH" ]; then
-              NPM_DIR=$(dirname "$NPM_PATH")
-              export PATH="$NPM_DIR:$PATH"
-            fi
+            engine_env=$(mktemp /opt/novlearn/.engine.env.XXXXXX)
+            trap 'rm -f -- "$engine_env"' EXIT
+            printf 'APP_ENV=%s\nNOVLEARN_ENGINE_ENABLED=%s\nENGINE_URL=%s\nENGINE_TOKEN=%s\n' \
+              "$APP_ENV" "$NOVLEARN_ENGINE_ENABLED" "$ENGINE_URL" "$ENGINE_TOKEN" > "$engine_env"
+            mv -f -- "$engine_env" /opt/novlearn/engine.env
+            unset ENGINE_URL ENGINE_TOKEN
+            chmod 600 /opt/novlearn/duel-server/.env
 
             echo "🔧 Configuration des services systemd..."
 
@@ -593,12 +644,6 @@ jobs:
             fi
             sudo systemctl enable novlearn-backend
 
-            if sudo systemctl is-active --quiet novlearn-backend; then
-              sudo systemctl restart novlearn-backend
-            else
-              sudo systemctl start novlearn-backend
-            fi
-
             sudo sed "s/YOUR_USERNAME/$USER/g" /tmp/novlearn-frontend.service > /tmp/novlearn-frontend.service.tmp
             sudo mv /tmp/novlearn-frontend.service.tmp /etc/systemd/system/novlearn-frontend.service
             sudo systemctl daemon-reload
@@ -607,12 +652,6 @@ jobs:
               sudo systemctl unmask novlearn-frontend
             fi
             sudo systemctl enable novlearn-frontend
-
-            if sudo systemctl is-active --quiet novlearn-frontend; then
-              sudo systemctl restart novlearn-frontend
-            else
-              sudo systemctl start novlearn-frontend
-            fi
 
             sudo sed "s/YOUR_USERNAME/$USER/g" /tmp/novlearn-duel-server.service > /tmp/novlearn-duel-server.service.tmp
             sudo mv /tmp/novlearn-duel-server.service.tmp /etc/systemd/system/novlearn-duel-server.service
@@ -623,11 +662,6 @@ jobs:
             fi
             sudo systemctl enable novlearn-duel-server
 
-            if sudo systemctl is-active --quiet novlearn-duel-server; then
-              sudo systemctl restart novlearn-duel-server
-            else
-              sudo systemctl start novlearn-duel-server
-            fi
 
             cd /opt/novlearn
 
@@ -638,7 +672,6 @@ jobs:
             echo "NEXT_PUBLIC_SITE_URL=https://novlearn.fr" >> /opt/novlearn/frontend/.env.local
             echo "NEXT_PUBLIC_COLYSEUS_URL=https://novlearn.fr/duel-ws" >> /opt/novlearn/frontend/.env.local
             echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> /opt/novlearn/frontend/.env.local
-            export PATH="/usr/bin:/usr/local/bin:$PATH"
             ./deploy.sh
 
       - name: Verify deployment
