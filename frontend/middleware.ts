@@ -2,6 +2,12 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
+  // Les routes SEO doivent répondre directement, sans rafraîchissement de
+  // session ni redirection vers une page d'authentification.
+  if (request.nextUrl.pathname === "/robots.txt" || request.nextUrl.pathname === "/sitemap.xml") {
+    return NextResponse.next();
+  }
+
   // 1. On prépare la réponse
   // (C'est nécessaire pour pouvoir y attacher les cookies Supabase)
   let supabaseResponse = NextResponse.next({
