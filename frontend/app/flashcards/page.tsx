@@ -1,17 +1,7 @@
 "use client";
 
 import { Layout } from "@/app/components/Layout";
-import {
-  BookOpen,
-  Edit2,
-  Filter,
-  Layers,
-  Loader2,
-  Plus,
-  Save,
-  Trash2,
-  X,
-} from "lucide-react";
+import { BookOpen, Filter, Layers, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
@@ -26,45 +16,19 @@ interface Flashcard {
   created_at: string;
 }
 
-export default function FlashcardsManager() {
+export default function FlashcardsPage() {
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
 
   // État pour le filtre (par défaut "all" pour tout voir)
   const chapters = useTaxonomyStore((state) => state.chapters);
 
   const [selectedChapter, setSelectedChapter] = useState<string>("all");
 
-  // États du formulaire
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
-    chapter: "Suites numériques",
-    question: "",
-    answer: "",
-  });
-
   // Chargement initial
   useEffect(() => {
-    checkUserRole();
     fetchFlashcards();
   }, []);
-
-  const checkUserRole = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-
-      if (profile?.role === "admin") setIsAdmin(true);
-    }
-  };
 
   const fetchFlashcards = async () => {
     try {
@@ -95,96 +59,11 @@ export default function FlashcardsManager() {
     );
   }, [flashcards, selectedChapter]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isAdmin) return;
-
-    if (
-      !formData.question.trim() ||
-      !formData.answer.trim() ||
-      !formData.chapter
-    ) {
-      toast.error("Veuillez remplir tous les champs.");
-      return;
-    }
-
-    try {
-      if (editingId) {
-        const { error } = await supabase
-          .from("flashcards")
-          .update(formData)
-          .eq("id", editingId);
-        if (error) throw error;
-        toast.success("Flashcard modifiée !");
-      } else {
-        const { error } = await supabase.from("flashcards").insert([formData]);
-        if (error) throw error;
-        toast.success("Flashcard créée !");
-      }
-      closeForm();
-      fetchFlashcards();
-    } catch (error) {
-      console.error("Erreur sauvegarde:", error);
-      toast.error("Erreur lors de la sauvegarde.");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!isAdmin) return;
-    if (!confirm("Voulez-vous vraiment supprimer cette carte ?")) return;
-
-    try {
-      const { error } = await supabase.from("flashcards").delete().eq("id", id);
-      if (error) throw error;
-      toast.success("Carte supprimée.");
-      setFlashcards((prev) => prev.filter((fc) => fc.id !== id));
-    } catch (error) {
-      console.error("Erreur suppression:", error);
-      toast.error("Erreur lors de la suppression.");
-    }
-  };
-
-  const handleEdit = (card: Flashcard) => {
-    setFormData({
-      chapter: card.chapter,
-      question: card.question,
-      answer: card.answer,
-    });
-    setEditingId(card.id);
-    setIsFormOpen(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleCreate = () => {
-    setFormData({
-      chapter: chapters[0] || "Suites numériques",
-      question: "",
-      answer: "",
-    });
-    setEditingId(null);
-    setIsFormOpen(true);
-  };
-
-  const closeForm = () => {
-    setIsFormOpen(false);
-    setEditingId(null);
-    setFormData({
-      chapter: chapters[0] || "Suites numériques",
-      question: "",
-      answer: "",
-    });
-  };
-
-  const isFormValid =
-    formData.question.trim().length > 0 &&
-    formData.answer.trim().length > 0 &&
-    formData.chapter.length > 0;
-
   return (
     <Layout>
       <div className="flex-1 px-4 md:px-8 pb-8 overflow-y-auto bg-slate-900">
         <div className="max-w-6xl mx-auto pt-8 space-y-8 animate-in fade-in duration-500">
-          {/* EN-TÊTE & ACTIONS */}
+          {/* EN-TÊTE & FILTRE */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
             <div>
               <h1 className="text-3xl font-bold text-white flex items-center gap-3">
@@ -231,116 +110,8 @@ export default function FlashcardsManager() {
                   </svg>
                 </div>
               </div>
-
-              {/* BOUTON AJOUTER (Admin) */}
-              {isAdmin && !isFormOpen && (
-                <button
-                  onClick={handleCreate}
-                  className="flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-900/20 transition-all transform hover:scale-105 active:scale-95"
-                >
-                  <Plus className="w-5 h-5" />
-                  Ajouter
-                </button>
-              )}
             </div>
           </div>
-
-          {/* FORMULAIRE ADMIN */}
-          {isFormOpen && isAdmin && (
-            <div className="bg-slate-900/80 backdrop-blur-md border border-indigo-500/30 rounded-3xl p-8 shadow-2xl animate-in slide-in-from-top-4 fade-in duration-300 relative overflow-hidden">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500 opacity-50" />
-
-              <div className="flex justify-between items-center mb-8 border-b border-slate-800 pb-4">
-                <h2 className="text-2xl font-bold text-white flex items-center gap-3">
-                  {editingId ? (
-                    <Edit2 className="w-6 h-6 text-indigo-400" />
-                  ) : (
-                    <Plus className="w-6 h-6 text-indigo-400" />
-                  )}
-                  {editingId ? "Modifier la carte" : "Créer une nouvelle carte"}
-                </h2>
-                <button
-                  onClick={closeForm}
-                  className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition-colors"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                  <label className="text-sm font-bold text-indigo-300 mb-2 block uppercase tracking-wide">
-                    Chapitre
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={formData.chapter}
-                      onChange={(e) =>
-                        setFormData({ ...formData, chapter: e.target.value })
-                      }
-                      className="w-full p-4 pl-5 rounded-xl border border-slate-700 bg-slate-950 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none cursor-pointer font-medium transition-all"
-                    >
-                      {chapters.map((chap) => (
-                        <option key={chap} value={chap}>
-                          {chap}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <label className="text-sm font-bold text-slate-300 uppercase tracking-wide">
-                      Question (Recto)
-                    </label>
-                    <textarea
-                      required
-                      value={formData.question}
-                      onChange={(e) =>
-                        setFormData({ ...formData, question: e.target.value })
-                      }
-                      className="w-full h-40 p-4 rounded-xl border border-slate-700 bg-slate-950 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-none placeholder:text-slate-600 transition-all"
-                      placeholder="Posez la question..."
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-bold text-emerald-400 uppercase tracking-wide">
-                      Réponse (Verso)
-                    </label>
-                    <textarea
-                      required
-                      value={formData.answer}
-                      onChange={(e) =>
-                        setFormData({ ...formData, answer: e.target.value })
-                      }
-                      className="w-full h-40 p-4 rounded-xl border border-slate-700 bg-slate-950 text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none resize-none placeholder:text-slate-600 transition-all"
-                      placeholder="La réponse attendue..."
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-4 pt-6 border-t border-slate-800">
-                  <button
-                    type="button"
-                    onClick={closeForm}
-                    className="px-6 py-3 text-slate-300 hover:bg-slate-800 rounded-xl font-medium transition-colors"
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!isFormValid}
-                    className={`px-8 py-3 text-white font-bold rounded-xl shadow-lg flex items-center gap-2 transition-all
-                    ${isFormValid ? "bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 hover:-translate-y-0.5" : "bg-slate-700 cursor-not-allowed opacity-50"}`}
-                  >
-                    <Save className="w-5 h-5" />
-                    {editingId ? "Mettre à jour" : "Enregistrer"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
 
           {/* LISTE DES CARTES */}
           {loading ? (
@@ -393,23 +164,6 @@ export default function FlashcardsManager() {
                       </p>
                     </div>
                   </div>
-
-                  {isAdmin && (
-                    <div className="mt-6 flex items-center justify-end gap-2 pt-4 border-t border-slate-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity relative z-10">
-                      <button
-                        onClick={() => handleEdit(card)}
-                        className="p-2 text-slate-400 hover:text-indigo-400 hover:bg-slate-800 rounded-lg transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(card.id)}
-                        className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>

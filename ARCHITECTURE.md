@@ -188,7 +188,7 @@ Enregistrement tentative en DB (exercise_attempts)
 
 ### 3.6 Création d'exercices
 
-Les exercices sont stockés en JSON dans la table `exercises` de la base de données (colonnes `variables` et `elements` de type `JSONB`). Il n'existe pas d'éditeur graphique intégré à Novlearn ; les exercices sont créés directement en JSON. Un endpoint admin (`GET /api/admin/claude-exercises`) permet de lister des exercices générés par IA.
+Les exercices sont stockés en JSON dans la table `exercises` de la base de données (colonnes `variables` et `elements` de type `JSONB`). Il n'existe pas d'éditeur graphique intégré à Novlearn ; les exercices sont créés directement en JSON.
 
 ---
 
@@ -395,7 +395,6 @@ Un **scheduler APScheduler** (actif uniquement en production) envoie des notific
 |----------|-------------|
 | `GET /api/exercises` | Liste paginée de tous les exercices |
 | `DELETE /api/delete-account` | Suppression de compte (RGPD) |
-| `GET /api/admin/claude-exercises` | Liste exercices générés par IA (admin) |
 
 ---
 
