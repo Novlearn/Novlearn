@@ -37,10 +37,10 @@ it("redirects once via the lobby poll without a Realtime event", async () => {
     view = create(<DuelAcceptedRedirect />);
   });
 
-  await act(() => vi.advanceTimersByTimeAsync(11999));
+  await act(async () => { await vi.advanceTimersByTimeAsync(11999); });
   expect(mocks.router.push).not.toHaveBeenCalled();
-  await act(() => vi.advanceTimersByTimeAsync(1));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(mocks.router.push).toHaveBeenCalledWith("/duel/active/21");
-  await act(() => vi.advanceTimersByTimeAsync(12000));
+  await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
   expect(mocks.router.push).toHaveBeenCalledTimes(1);
 });
