@@ -4,7 +4,7 @@ La production reste le projet existant. Créer un projet vide `novlearn-staging`
 
 ## 1. Initialiser le schéma staging depuis la production réelle
 
-Ne pas lancer toutes les anciennes migrations à l'aveugle sur le nouveau projet : `028_claude_exercises.sql` attend une table `exercises_claude` dont la création n'est pas dans le dépôt. Une copie du schéma réel couvre aussi les modifications réalisées directement dans le dashboard.
+Ne pas lancer toutes les anciennes migrations à l'aveugle sur le nouveau projet. Une copie du schéma réel couvre aussi les modifications réalisées directement dans le dashboard.
 
 Prérequis : dépendances racine installées, Docker Desktop démarré pour les dumps Supabase CLI, et `psql` installé. Depuis **Connect**, relever les deux connexions PostgreSQL **Session pooler, port 5432**, avec leurs mots de passe de base percent-encodés. Ne pas utiliser les clés API comme mots de passe.
 

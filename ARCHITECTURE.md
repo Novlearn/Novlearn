@@ -188,7 +188,7 @@ Enregistrement tentative en DB (exercise_attempts)
 
 ### 3.6 Création d'exercices
 
-Les exercices sont stockés en JSON dans la table `exercises` de la base de données (colonnes `variables` et `elements` de type `JSONB`). Il n'existe pas d'éditeur graphique intégré à Novlearn ; les exercices sont créés directement en JSON. Un endpoint admin (`GET /api/admin/claude-exercises`) permet de lister des exercices générés par IA.
+Les exercices sont stockés en JSON dans la table `exercises` de la base de données (colonnes `variables` et `elements` de type `JSONB`). Il n'existe pas d'éditeur graphique intégré à Novlearn ; les exercices sont créés directement en JSON.
 
 ---
 
@@ -231,9 +231,6 @@ Liste les défis en attente (reçus), l'historique des duels terminés, et perme
 
 #### `/duel/active/[id]` — Duel en cours
 Interface de jeu temps réel. Connectée au serveur Colyseus via WebSocket. Affiche l'exercice, le score des deux joueurs, le timer et l'état d'avancement.
-
-#### `/flashcards` — Flashcards
-Mode mémorisation par chapitre. Questions/réponses rapides, chargées depuis la table `flashcards`.
 
 #### `/ds` — Devoirs Surveillés (liste)
 Liste les assignations créées ou reçues.
@@ -395,7 +392,6 @@ Un **scheduler APScheduler** (actif uniquement en production) envoie des notific
 |----------|-------------|
 | `GET /api/exercises` | Liste paginée de tous les exercices |
 | `DELETE /api/delete-account` | Suppression de compte (RGPD) |
-| `GET /api/admin/claude-exercises` | Liste exercices générés par IA (admin) |
 
 ---
 
