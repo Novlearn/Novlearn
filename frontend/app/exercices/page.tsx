@@ -247,6 +247,7 @@ function ExercisePageContent() {
             onElementSubmit={handleElementSubmit}
             shouldCountPoints={!idFromUrl && (mode === undefined || mode === 'recommendation')}
             trackAbandon={!idFromUrl}
+            trackTraining={mode !== "test"}
             mode={mode}
             onNextClick={!idFromUrl ? handleNextClick : undefined}
             onGuestLimitReached={isGuest ? () => { setGuestLimitReached(true); setShowConversionModal(true); } : undefined}

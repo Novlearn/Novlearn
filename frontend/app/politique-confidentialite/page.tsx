@@ -82,6 +82,17 @@ export default function PrivacyPolicyPage() {
                   4. Base légale
                 </h2>
                 <p>Consentement de l'utilisateur (article 6.1.a du RGPD).</p>
+                <p>
+                  Avec votre accord, Novlearn utilise PostHog Cloud Europe pour
+                  mesurer les inscriptions et l’utilisation des exercices. Les
+                  événements contiennent un identifiant de compte pseudonyme et,
+                  pour un exercice terminé, son résultat global, jamais vos
+                  réponses. Les cookies nécessaires à la connexion restent actifs
+                  quel que soit votre choix. PostHog ne dépose pas de cookie ;
+                  votre préférence est enregistrée dans le stockage local du
+                  navigateur. Vous pouvez retirer votre accord à tout moment via
+                  « Préférences de cookies ».
+                </p>
               </section>
 
               <section>

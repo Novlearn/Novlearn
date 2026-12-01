@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../contexts/AuthContext";
+import { track } from "../../lib/analytics";
 import { GUEST_EXERCISE_LIMIT, useGuestMode } from "../../hooks/useGuestMode";
 import React, {
   useCallback,
@@ -43,6 +44,7 @@ interface ExerciseLoaderProps {
   mode?: "test" | "recommendation";
   onNextClick?: (hasErrors: boolean,engineSessionId?:string) => Promise<void>;
   dsId?:string;
+  trackTraining?: boolean;
   onGuestLimitReached?: () => void;
 }
 
@@ -59,6 +61,7 @@ export const ExerciseLoader: React.FC<ExerciseLoaderProps> = ({
   onNextClick,
   onGuestLimitReached,
   dsId,
+  trackTraining = false,
 }) => {
   const router = useRouter();
   const { isGuest,user } = useAuth();
@@ -66,6 +69,15 @@ export const ExerciseLoader: React.FC<ExerciseLoaderProps> = ({
   const { getGuestAttemptCount } = useGuestMode();
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [engineSession,setEngineSession]=useState<ExerciseSession|null>(null);
+  const startedSession = useRef<string>();
+  const gradedSession = useRef<string>();
+
+  useEffect(() => {
+    if (!trackTraining || !user?.id || engineSession?.status !== "active") return;
+    if (startedSession.current === engineSession.sessionId) return;
+    startedSession.current = engineSession.sessionId;
+    void track({ name: "training_started" }, user.id);
+  }, [engineSession, trackTraining, user?.id]);
   const engineRef=useRef<ExerciseSession|null>(null);
   const engineLoadRef=useRef<{key:string;request:ReturnType<typeof exerciseOperation>}|null>(null);
   const [variables] = useState<VariableValues>({});
@@ -382,6 +394,11 @@ export const ExerciseLoader: React.FC<ExerciseLoaderProps> = ({
             engineRef.current=r.session;setEngineSession(r.session);
             setIsExerciseFinished(r.session.status==="completed");setHasErrors(r.session.status==="completed"&&!r.session.correct);
             if(r.session.status==="completed") {
+              if (trackTraining && user?.id && current.status !== "completed" &&
+                  gradedSession.current !== r.session.sessionId) {
+                gradedSession.current = r.session.sessionId;
+                void track({ name: "training_exercise_graded", correct: r.session.correct === true }, user.id);
+              }
               setLastSaveStatus("saved");
               if(isGuest && await getGuestAttemptCount()>=GUEST_EXERCISE_LIMIT) onGuestLimitReached?.();
             }

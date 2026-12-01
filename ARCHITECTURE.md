@@ -612,7 +612,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 NEXT_PUBLIC_SITE_URL=https://novlearn.fr
 NEXT_PUBLIC_COLYSEUS_URL=wss://novlearn.fr/duel-ws
-NEXT_PUBLIC_GA_ID=G-...
+NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN= # Facultatif, production uniquement
 ```
 
 **Backend** (`.env`) :

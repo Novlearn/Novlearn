@@ -3,9 +3,11 @@ import { create, act, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   operation: vi.fn(),
+  track: vi.fn(),
   from: vi.fn(),
   stored: new Map<string, string>(),
 }));
+vi.mock("../app/lib/analytics", () => ({ track: state.track }));
 vi.mock("../app/lib/supabase", () => ({ supabase: { from: state.from } }));
 vi.mock("../app/contexts/AuthContext", () => ({
   useAuth: () => ({ isGuest: false, user: { id: "owner" } }),
@@ -60,6 +62,7 @@ const session = {
 let tree: ReactTestRenderer;
 beforeEach(() => {
   state.operation.mockReset();
+  state.track.mockClear();
   state.from.mockReset();
   state.stored.clear();
   vi.stubGlobal("sessionStorage", {
@@ -152,4 +155,27 @@ it("opens a fresh instance after the server refuses a stale saved session", asyn
     2,
     expect.objectContaining({ action: "open", exerciseId: "18" }),
   );
+});
+
+it("tracks a training completion once even when two replies complete the same session", async () => {
+  const renderer = await mount({ trackTraining: true });
+  expect(state.track).toHaveBeenCalledWith({ name: "training_started" }, "owner");
+  state.operation.mockResolvedValue({
+    kind: "engine",
+    session: {
+      ...session,
+      status: "completed",
+      correct: true,
+      questions: { q: { state: "correct", attempts: 1, finished: true } },
+    },
+  });
+  const answer = { format: "latex", source: "2" };
+  await act(async () => {
+    await Promise.all([renderer.props.onGrade("q", answer), renderer.props.onGrade("q", answer)]);
+  });
+  expect(state.track).toHaveBeenCalledTimes(2);
+  expect(state.track).toHaveBeenLastCalledWith({
+    name: "training_exercise_graded",
+    correct: true,
+  }, "owner");
 });

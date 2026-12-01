@@ -1,4 +1,4 @@
-import { GoogleAnalytics } from "@next/third-parties/google";
+import AnalyticsConsent from "./components/AnalyticsConsent";
 import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "next-themes";
 import { Fredoka } from "next/font/google";
@@ -45,7 +45,6 @@ export const metadata: Metadata = {
   },
 };
 
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
 export default function RootLayout({
   children,
@@ -83,10 +82,10 @@ export default function RootLayout({
           >
             <TaxonomyProvider>{children}</TaxonomyProvider>
             <CompleteProfileModal />
+            <AnalyticsConsent />
             <Toaster position="top-right" theme="dark" richColors closeButton />
           </ThemeProvider>
         </AuthProvider>
-        {GA_ID ? <GoogleAnalytics gaId={GA_ID} /> : null}
       </body>
     </html>
   );

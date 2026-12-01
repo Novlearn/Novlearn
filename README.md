@@ -47,3 +47,16 @@ Les migrations historiques sont conservées dans `supabase/migrations/`. Pour in
 - [README-TESTS.md](README-TESTS.md) — commandes et conventions de tests
 - [docs/supabase-environments.md](docs/supabase-environments.md) — staging, production et restauration
 - [docs/engine-0.2.3-integration.md](docs/engine-0.2.3-integration.md) — archive moteur actuellement intégrée
+
+### Mesure produit PostHog
+
+La collecte est désactivée sans `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`.
+Renseigner uniquement le token public du projet PostHog Cloud Europe avant le
+build du frontend de production. Le client exige aussi l’origine
+`https://novlearn.fr` et un accord explicite. Pour couper la collecte, retirer
+la variable et reconstruire le frontend. Ne pas mettre ce token en staging.
+
+Validation en production avec un compte de test : vérifier qu’un refus
+n’envoie rien, puis accepter et terminer un exercice. Dans PostHog, vérifier
+`training_started` et `training_exercise_graded` ; retirer ensuite l’accord
+et vérifier que les nouveaux exercices ne génèrent plus d’événement.
