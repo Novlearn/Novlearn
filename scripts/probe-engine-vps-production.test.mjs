@@ -61,7 +61,9 @@ test('probes health before authenticated arithmetic using the application finger
 
 test('aborts before calculation when the health endpoint fails', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
-  await assert.rejects(probeProductionEngine(env), /health check failed/);
+  await assert.rejects(probeProductionEngine(env), {
+    message: 'Production Engine health check failed (HTTP 503)',
+  });
   assert.equal(fetch.mock.callCount(), 1);
 });
 
@@ -84,6 +86,9 @@ for (const [phase, expected] of [
 for (const [label, outcome, expected] of [
   ['authentication rejected', { status: 401 }, /authentication failed/],
   ['archive rejected', { status: 409 }, /archive fingerprint check failed/],
+  ['calculation service unavailable', { status: 503, body: { error: 'Do not log this body' } }, {
+    message: 'Authenticated production Engine request failed (HTTP 503)',
+  }],
   ['different fingerprint', { sha256: 'b'.repeat(64) }, /response fingerprint check failed/],
   ['unrelated result', { body: { requestId: 'other', ok: true, value: { ok: true } } }, /calculation failed/],
 ]) {
