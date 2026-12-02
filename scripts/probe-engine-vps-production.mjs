@@ -31,7 +31,7 @@ export async function probeProductionEngine(env) {
 
   const health = await request(new URL('/healthz', endpoint), {}, 'Engine health endpoint unreachable');
   if (health.status !== 200) {
-    throw new PreflightError('Production Engine health check failed');
+    throw new PreflightError(`Production Engine health check failed (HTTP ${health.status})`);
   }
 
   const requestId = randomUUID();
@@ -54,7 +54,7 @@ export async function probeProductionEngine(env) {
     throw new PreflightError('Production Engine archive fingerprint check failed (HTTP 409)');
   }
   if (response.status !== 200) {
-    throw new PreflightError('Authenticated production Engine request failed');
+    throw new PreflightError(`Authenticated production Engine request failed (HTTP ${response.status})`);
   }
   if (response.headers.get('x-engine-archive-sha256') !== env.EXPECTED_ENGINE_SHA256) {
     throw new PreflightError('Production Engine response fingerprint check failed');
