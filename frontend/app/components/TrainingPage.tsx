@@ -1,5 +1,6 @@
 "use client";
 
+
 import {
   ArrowLeft,
   Book,
@@ -211,9 +212,7 @@ export function TrainingPage() {
           .eq("chapter", chapterNameInDb);
 
         const dbDiff = uiToDbDifficulty(selectedDifficulty);
-        query = query.or(
-          `difficulty.eq.${dbDiff},difficulty.eq.${selectedDifficulty}`,
-        );
+        query = query.in("difficulty", [dbDiff, selectedDifficulty]);
 
         const { data, error } = await query;
         if (error) throw error;

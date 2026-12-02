@@ -1,9 +1,10 @@
 "use client";
 
-import { BookOpen, Loader2, Sparkles } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ExerciseLoader } from "../components/Exercise/ExerciseLoader";
+import { ExerciseSkeleton } from "../components/Exercise/ExerciseSkeleton";
 import { GuestConversionModal } from "../components/GuestLock/GuestConversionModal";
 import { Layout } from "../components/Layout";
 import { Exercise } from "../types/exercise";
@@ -14,6 +15,10 @@ import { useGuestMode } from "../hooks/useGuestMode";
 // Composant qui lit l'URL
 function ExercisePageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const idFromUrl = searchParams.get("id") || undefined;
+  const chapterFromUrl = searchParams.get("chapter") || undefined;
+  const recommendationKey = chapterFromUrl ?? "";
   const { user, loading: authLoading, isGuest } = useAuth();
   const { hasReachedLimit } = useGuestMode();
   const [error, setError] = useState<string | null>(null);
@@ -25,14 +30,11 @@ function ExercisePageContent() {
   const [recommendedCompetenceId, setRecommendedCompetenceId] = useState<string | null | undefined>(undefined);
   const [recommendedCompetences, setRecommendedCompetences] = useState<string[] | undefined>(undefined);
   const [recommendLoading, setRecommendLoading] = useState(false);
+  const [resolvedRecommendationKey, setResolvedRecommendationKey] = useState<string | null>(null);
   const [mode, setMode] = useState<'test' | 'recommendation' | undefined>(undefined);
   const [testChapter, setTestChapter] = useState<string | undefined>(undefined);
   const [nextKey, setNextKey] = useState(0);
   const [currentExerciseTitle, setCurrentExerciseTitle] = useState<string | null>(null);
-
-  const searchParams = useSearchParams();
-  const idFromUrl = searchParams.get("id") || undefined;
-  const chapterFromUrl = searchParams.get("chapter") || undefined;
 
   useEffect(() => {
     if (authLoading) return;
@@ -57,6 +59,8 @@ function ExercisePageContent() {
       setRecommendedCompetenceId(undefined);
       setMode(undefined);
       setTestChapter(undefined);
+      setRecommendLoading(false);
+      setResolvedRecommendationKey(null);
       return;
     }
     let cancelled = false;
@@ -85,14 +89,19 @@ function ExercisePageContent() {
         }
       })
       .finally(() => {
-        if (!cancelled) setRecommendLoading(false);
+        if (!cancelled) {
+          setRecommendLoading(false);
+          setResolvedRecommendationKey(recommendationKey);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [idFromUrl, chapterFromUrl]);
+  }, [idFromUrl, chapterFromUrl, recommendationKey]);
 
   const exerciseId = idFromUrl ?? recommendedId;
+  const recommendationPending = !idFromUrl &&
+    (recommendLoading || resolvedRecommendationKey !== recommendationKey);
   
   // Debug: log shouldCountPoints value
   useEffect(() => {
@@ -104,7 +113,7 @@ function ExercisePageContent() {
 
   // Fetch next exercise when in test or recommendation mode (no id in URL)
   const handleNextClick = useCallback(
-    async (hasErrors: boolean) => {
+    async (hasErrors: boolean,engineSessionId?:string) => {
       if (idFromUrl) return;
       const lastSuccess = !hasErrors;
       const applyNext = (id: string, m: 'test' | 'recommendation', ch?: string, competencesArray?: string[]) => {
@@ -116,7 +125,7 @@ function ExercisePageContent() {
         setNextKey((k) => k + 1);
       };
       if (mode === 'test' && testChapter) {
-        const res = await postChapterTestNext(testChapter, lastSuccess);
+        const res = await postChapterTestNext(testChapter, lastSuccess,engineSessionId);
         if (res?.completed) {
           console.log('[ExercisePage] Chapter test completed, switching to recommendation');
           const next = await getRecommendedExercise(chapterFromUrl || null);
@@ -157,6 +166,7 @@ function ExercisePageContent() {
   );
 
   const handleLoad = useCallback((exercise: Exercise) => {
+    setError(null);
     // Keep track of the public title for display (fallback to internal title if needed)
     setCurrentExerciseTitle(exercise.app_title || exercise.title || null);
   }, []);
@@ -170,17 +180,10 @@ function ExercisePageContent() {
     // Element submitted
   }, []);
 
-  if (authLoading || !user) {
+  if (!authLoading && !user) {
     return (
-      <div className="flex-1 flex items-center justify-center py-12">
-        <div className="flex flex-col items-center gap-3 text-blue-200">
-          <Loader2 className="w-8 h-8 animate-spin" />
-          <span
-            style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 500 }}
-          >
-            {authLoading ? "Chargement…" : "Redirection…"}
-          </span>
-        </div>
+      <div role="status" className="flex-1 flex items-center justify-center py-12 text-blue-200">
+        Redirection…
       </div>
     );
   }
@@ -218,15 +221,8 @@ function ExercisePageContent() {
       {/* Zone d'exercice */}
       <div className="flex-1">
         <div className="bg-slate-800/60 backdrop-blur-sm rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] p-6 md:p-8">
-          {!idFromUrl && recommendLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-blue-200">
-              <Loader2 className="w-6 h-6 animate-spin" />
-              <span
-                style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 500 }}
-              >
-                Recommandation en cours…
-              </span>
-            </div>
+          {authLoading || recommendationPending ? (
+            <ExerciseSkeleton />
           ) : (
           <ExerciseLoader
             key={`exo-${exerciseId ?? 'loading'}-${nextKey}`}
@@ -238,6 +234,7 @@ function ExercisePageContent() {
             onElementSubmit={handleElementSubmit}
             shouldCountPoints={!idFromUrl && (mode === undefined || mode === 'recommendation')}
             trackAbandon={!idFromUrl}
+            trackTraining={mode !== "test"}
             mode={mode}
             onNextClick={!idFromUrl ? handleNextClick : undefined}
             onGuestLimitReached={isGuest ? () => { setGuestLimitReached(true); setShowConversionModal(true); } : undefined}
@@ -299,8 +296,8 @@ export default function ExercicesPage() {
     <Layout>
       <Suspense
         fallback={
-          <div className="text-white text-center p-10">
-            Chargement de la page...
+          <div className="mx-auto w-full max-w-[1400px] px-4 py-6 md:px-8">
+            <ExerciseSkeleton />
           </div>
         }
       >
@@ -309,3 +306,4 @@ export default function ExercicesPage() {
     </Layout>
   );
 }
+

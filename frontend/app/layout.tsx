@@ -1,4 +1,4 @@
-import { GoogleAnalytics } from "@next/third-parties/google";
+import AnalyticsConsent from "./components/AnalyticsConsent";
 import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "next-themes";
 import { Fredoka } from "next/font/google";
@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 import { CompleteProfileModal } from "./components/CompleteProfileModal";
 import { TaxonomyProvider } from "./components/TaxonomyProvider";
 import { AuthProvider } from "./contexts/AuthContext";
+import { isStagingEnvironment } from "./lib/seo";
 import "./globals.css";
 
 // Configuration de la police Fredoka
@@ -25,9 +26,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://novlearn.fr"),
   title: "Novlearn",
   description:
     "Plateforme d'entraînement ludique et personnalisée pour le Bac de mathématiques",
+  ...(isStagingEnvironment()
+    ? { robots: { index: false, follow: false } }
+    : {}),
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -40,7 +45,6 @@ export const metadata: Metadata = {
   },
 };
 
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
 export default function RootLayout({
   children,
@@ -78,10 +82,10 @@ export default function RootLayout({
           >
             <TaxonomyProvider>{children}</TaxonomyProvider>
             <CompleteProfileModal />
+            <AnalyticsConsent />
             <Toaster position="top-right" theme="dark" richColors closeButton />
           </ThemeProvider>
         </AuthProvider>
-        {GA_ID ? <GoogleAnalytics gaId={GA_ID} /> : null}
       </body>
     </html>
   );

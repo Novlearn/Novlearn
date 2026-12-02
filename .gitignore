@@ -18,6 +18,8 @@ __pycache__/
 .env
 .env.local
 .env*.local
+.env.*
+!.env*.example
 
 # IDE
 .vscode/
@@ -46,9 +48,19 @@ coverage/
 htmlcov/
 .pytest_cache/
 .vitest/
+.cache/
+.turbo/
 
 # Claude Code local settings
 .claude/settings.local.json
 
-# Private exercise correction corpus (L0)
-/.local/exercise-correction/
+# Workstation-only files and local data
+/.local/
+scripts/admin-backup-assertions.sql
+scripts/admin-backup-snapshot.sql
+scripts/compare-admin-backup.mjs
+scripts/compare-admin-backup.test.mjs
+scripts/prepare-admin-backup-fixture.mjs
+scripts/replay-novlearn-admin-isolated.ps1
+scripts/test-admin-backup-local.ps1
+supabase/rollouts/20261021115604_novlearn_admin_staging_core.sql

@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "../lib/analytics";
 import { Session, User } from "@supabase/supabase-js";
 import {
   createContext,
@@ -99,6 +100,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } = await supabase.auth.getSession();
 
         if (error) throw error;
+
+        if(!session&&process.env.NEXT_PUBLIC_ENGINE_ENABLED==="true") {
+          const response=await fetch("/api/exercises?auth=1",{credentials:"same-origin",cache:"no-store"});
+          if(response.ok) {
+            const identity=await response.json();
+            if(mounted) {setUser(identity.user);setProfile(identity.profile);}
+            return;
+          }
+        }
 
         if (mounted) {
           setSession(session);
@@ -229,6 +239,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (!error && data.user) {
+      if (data.user.identities?.length) {
+        void track({ name: "signup_completed" }, data.user.id);
+      }
       await supabase
         .from("profiles")
         .update({
