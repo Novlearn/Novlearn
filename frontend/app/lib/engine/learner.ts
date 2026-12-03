@@ -74,7 +74,6 @@ type ExecutionParent = {
     competences: string[] | null;
     catalog_id: string | null;
     active_version_id: string | null;
-    legacy_version_id?: string | null;
     admin_archived_at: string | null;
 };
 const json = (v: unknown) => v as JsonValue;
@@ -251,17 +250,15 @@ export async function handleLearnerExercise(request: Request, authOnly = false) 
                 if (!/^\d{1,18}$/.test(String(body.exerciseId)))
                     throw new EngineError(400, "Exercice invalide.");
                 const staging = identityEnvironment() === "staging";
-                const columns = "id,title,app_title,chapter,difficulty,competences,catalog_id,active_version_id,admin_archived_at" +
-                    (staging ? "" : ",legacy_version_id");
+                const columns = "id,title,app_title,chapter,difficulty,competences,catalog_id,active_version_id,admin_archived_at";
                 const parent = checked(await admin.from("exercises").select(columns).eq("id", body.exerciseId).maybeSingle()) as unknown as ExecutionParent | null;
                 if (!parent)
                     throw new EngineError(404, "Exercice introuvable.");
                 if (staging && !parent.catalog_id)
                     throw new EngineError(422, "Cet exercice doit être migré vers Engine.");
-                const selectedVersion = parent.active_version_id ||
-                    (process.env.PRODUCTION_CATALOG_SYNC_ENFORCED !== "true" ? parent.legacy_version_id : null);
+                const selectedVersion = parent.active_version_id;
                 const preview = staging;
-                if (parent.admin_archived_at || (!staging && !selectedVersion))
+                if (parent.admin_archived_at || (!staging && (!parent.catalog_id || !selectedVersion)))
                     throw new EngineError(404, "Exercice indisponible.");
                 let query = admin.from("exercise_versions").select("id,definition,definition_sha256,editorial_status").eq("exercise_id", parent.id);
                 query = staging

@@ -61,11 +61,9 @@ def test_real_postgrest_builder_preserves_chapter_difficulty_and_id():
     assert params["id"] == "eq.9"
 
 
-@pytest.mark.parametrize("strict", [False, True])
-def test_production_real_builder_keeps_archival_and_compatible_history(monkeypatch, strict):
+def test_production_real_builder_only_selects_active_canonical_exercises(monkeypatch):
     from config import settings
     monkeypatch.setattr(settings, "app_env", "production")
-    monkeypatch.setenv("PRODUCTION_CATALOG_SYNC_ENFORCED", str(strict).lower())
     requests = []
     with SyncPostgrestClient("http://127.0.0.1:1") as client:
         client.session.close()
@@ -74,7 +72,6 @@ def test_production_real_builder_keeps_archival_and_compatible_history(monkeypat
         available_exercises(client, "id").eq("id", 9).execute()
     params = requests[0].url.params
     assert params["admin_archived_at"] == "is.null"
-    if strict:
-        assert params["active_version_id"] == "not.is.null"
-    else:
-        assert params["or"] == "(catalog_id.is.null,active_version_id.not.is.null,legacy_version_id.not.is.null)"
+    assert params["catalog_id"] == "not.is.null"
+    assert params["active_version_id"] == "not.is.null"
+    assert "or" not in params

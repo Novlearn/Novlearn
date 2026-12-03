@@ -17,10 +17,9 @@ GRANT EXECUTE ON FUNCTION public.is_novlearn_admin() TO authenticated;
 REVOKE ALL ON SCHEMA novlearn_admin_private,novlearn_catalog_sync FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE novlearn_catalog_sync.runtime (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
- environment text NOT NULL CHECK(environment='production'),
- enforce_production_sync boolean NOT NULL DEFAULT false
+ environment text NOT NULL CHECK(environment='production')
 );
-INSERT INTO novlearn_catalog_sync.runtime VALUES(true,'production',false);
+INSERT INTO novlearn_catalog_sync.runtime VALUES(true,'production');
 ALTER TABLE novlearn_catalog_sync.runtime ENABLE ROW LEVEL SECURITY;
 CREATE TABLE novlearn_admin_private.publication_runtime (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), enabled boolean NOT NULL DEFAULT false,

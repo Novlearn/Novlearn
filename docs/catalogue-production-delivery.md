@@ -72,10 +72,11 @@ uniquement `active_version_id`. Une nouvelle révision brouillon source ne le
 remplace pas. Les lectures Staging n'interrogent pas la colonne cible
 `legacy_version_id`, absente de la source.
 
-Les archives sont exclues des nouveaux démarrages même avec
-`PRODUCTION_CATALOG_SYNC_ENFORCED=false`. Sessions et rounds déjà réservés
-terminent sur leur version et leur contenu sauvegardés. Le serveur de duels ne
-relit plus la version active du parent pour remplacer une réservation.
+Les nouveaux démarrages Production utilisent uniquement une version active
+canonique non archivée ; les services refusent les exercices historiques sans
+version active. Sessions et rounds déjà réservés terminent sur leur version et
+leur contenu sauvegardés. Le serveur de duels ne relit plus la version active du
+parent pour remplacer une réservation.
 Les définitions complètes, les réponses et les instantanés privés ne sont pas
 accordés aux lecteurs publics du nouveau modèle.
 
@@ -135,8 +136,8 @@ Paramètres serveur à configurer **séparément** :
 | Clés serveur Next / Python / duels | clés Staging | clés Production, distinctes |
 | `ENGINE_URL`, `ENGINE_TOKEN` | host NovLearn 0.2.1 qualifié ; conserver le host Admin 0.1.8 distinct | host privé 0.2.1 qualifié, token distinct |
 | `NOVLEARN_ENGINE_ENABLED` | activation indépendante après qualification | `false` jusqu'à la recette et la préparation des historiques |
-| `PRODUCTION_CATALOG_SYNC_ENFORCED` | non utilisé pour sélectionner les brouillons | `false` pendant la coexistence ; `true` seulement quand le catalogue visé est synchronisé et contrôlé |
-| Runtime SQL `enforce_production_sync` | source inchangée | `false` pendant la coexistence ; aligner avec les trois processus au durcissement |
+| Lecteurs catalogue Production | actif sans bascule | exigent des versions actives publiées et le catalogue synchronisé |
+| Runtime SQL `enforce_production_sync` | supprimé | le lecteur Production est strict après application de `20261203123000_remove_production_sync_switch.sql` |
 
 Seules l'URL Supabase, la clé publique et l'origine du site utilisent les variables
 publiques prévues. Aucun token Engine ou clé de service ne doit être public.
@@ -239,7 +240,7 @@ depuis un PostgreSQL vide.
   séquences et contraintes ; comparaison finale du schéma et du trigger observés.
 - Installation/qualification du host Production exact et résolution du partage de
   hosts Staging entre Admin 0.1.8 et NovLearn 0.2.1, sans modification implicite d'Admin.
-- Configuration des trois processus et du runtime SQL, recette avec vrais JWT et
+- Configuration des trois processus, application de la migration des lecteurs stricts et recette avec vrais JWT et
   navigateur, drainage des anciennes rooms, validation du pilote et du retour arrière.
 - Autorisation dédiée du responsable pour toute opération distante. **Aucune fusion
   vers `main` ici : elle peut déclencher le déploiement.** La contribution suit la

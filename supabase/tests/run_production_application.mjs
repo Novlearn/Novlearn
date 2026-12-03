@@ -20,7 +20,14 @@ const run=(args,input)=>{const r=spawnSync('docker',args,{input,encoding:'utf8',
 run(['exec','-i','novlearn-transition-20261113','psql','-X','-q','-U','supabase_admin','-d',rehearsal.targetDB,'-v','ON_ERROR_STOP=1'],
  `${bootstrapDatabase ? `DO $$ BEGIN
  IF NOT EXISTS (SELECT FROM novlearn_admin_private.catalogue_bootstrap_receipts WHERE phase='full' AND exercises=111)
-    OR NOT EXISTS (SELECT FROM novlearn_catalog_sync.runtime WHERE singleton AND enforce_production_sync) THEN
+    OR EXISTS (
+      SELECT FROM public.exercises e
+      LEFT JOIN public.exercise_versions v ON v.id=e.active_version_id AND v.exercise_id=e.id
+      WHERE e.admin_archived_at IS NULL
+        AND (e.catalog_id IS NULL OR e.active_version_id IS NULL
+          OR v.editorial_status IS DISTINCT FROM 'published'
+          OR e.synced_fingerprint_sha256 IS NULL)
+    ) THEN
    RAISE EXCEPTION 'Expected the isolated bootstrapped fixture';
  END IF;
  END $$;` : ''}
@@ -44,7 +51,7 @@ try {
  }
  assert(ready,'local PostgREST unavailable');
  host=await startLocalEngine(work,{port:3155,releaseVersion:engineRelease.packageVersion});
- const env={...process.env,APP_ENV:'production',NODE_ENV:'test',NOVLEARN_ENGINE_ENABLED:'true',PRODUCTION_CATALOG_SYNC_ENFORCED:String(!!bootstrapDatabase),
+ const env={...process.env,APP_ENV:'production',NODE_ENV:'test',NOVLEARN_ENGINE_ENABLED:'true',
  NEXT_PUBLIC_SUPABASE_URL:'https://abwipnppcrghdhwriyjp.supabase.co',NEXT_PUBLIC_SUPABASE_ANON_KEY:jwt('anon'),
  NEXT_PUBLIC_SITE_URL:'https://novlearn.fr',SUPABASE_SERVICE_ROLE_KEY:jwt('service_role'),
  SUPABASE_URL:'https://abwipnppcrghdhwriyjp.supabase.co',SUPABASE_SERVICE_KEY:jwt('service_role'),

@@ -28,12 +28,10 @@ CREATE TRIGGER flashcards_manage BEFORE INSERT OR UPDATE OR DELETE ON public.fla
 -- reader or statistics trigger is replaced. No null-version attempt backfill.
 CREATE FUNCTION public.novlearn_catalog_reader_allows(p_catalog uuid,p_active uuid,p_archive timestamptz)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT p_archive IS NULL AND (NOT enforce_production_sync OR (p_catalog IS NOT NULL AND p_active IS NOT NULL))
- FROM novlearn_catalog_sync.runtime WHERE singleton $$;
+ SELECT p_archive IS NULL AND p_catalog IS NOT NULL AND p_active IS NOT NULL $$;
 CREATE FUNCTION public.novlearn_catalog_item_reader_allows(p_status text,p_archive timestamptz,p_fingerprint text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT p_archive IS NULL AND (NOT enforce_production_sync OR (p_status='published' AND p_fingerprint IS NOT NULL))
- FROM novlearn_catalog_sync.runtime WHERE singleton $$;
+ SELECT p_archive IS NULL AND p_status='published' AND p_fingerprint IS NOT NULL $$;
 REVOKE ALL ON FUNCTION public.novlearn_catalog_reader_allows(uuid,uuid,timestamptz),
  public.novlearn_catalog_item_reader_allows(text,timestamptz,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.novlearn_catalog_reader_allows(uuid,uuid,timestamptz),

@@ -52,8 +52,8 @@ BEGIN
    RAISE EXCEPTION 'Explicit qualified bootstrap manifest required';
  END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('novlearn-catalogue-sync-v1',0));
- IF NOT EXISTS (SELECT FROM novlearn_catalog_sync.runtime WHERE singleton AND environment='production' AND NOT enforce_production_sync) THEN
-   RAISE EXCEPTION 'Catalogue bootstrap requires the inactive Production runtime';
+ IF NOT EXISTS (SELECT FROM novlearn_catalog_sync.runtime WHERE singleton AND environment='production') THEN
+   RAISE EXCEPTION 'Catalogue bootstrap requires the Production runtime';
  END IF;
  IF EXISTS (SELECT FROM novlearn_admin_private.catalogue_bootstrap_receipts r WHERE r.manifest_sha256<>actual_sha256) THEN
    RAISE EXCEPTION 'Conflicting bootstrap manifest';
