@@ -68,9 +68,9 @@ try {
     INSERT INTO public.exercise_versions(id,exercise_id,editorial_status) VALUES
       ('00000000-0000-4000-8000-000000000019',9,'published'),
       ('00000000-0000-4000-8000-000000000029',9,'draft');
-    CREATE FUNCTION public.novlearn_catalog_reader_allows(uuid,uuid,timestamptz)
+    CREATE FUNCTION public.novlearn_catalog_reader_allows(p_catalog uuid,p_active uuid,p_archive timestamptz)
       RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
-    CREATE FUNCTION public.novlearn_catalog_item_reader_allows(text,timestamptz,text)
+    CREATE FUNCTION public.novlearn_catalog_item_reader_allows(p_status text,p_archive timestamptz,p_fingerprint text)
       RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
   `);
   await db.exec(strictReaderMigration);

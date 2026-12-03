@@ -3,50 +3,50 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION public.novlearn_catalog_reader_allows(
-  uuid,
-  uuid,
-  timestamptz
+  p_catalog uuid,
+  p_active uuid,
+  p_archive timestamptz
 ) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT CASE
     WHEN public.novlearn_catalog_is_staging() THEN
-      $3 IS NULL
-      AND $1 IS NOT NULL
+      p_archive IS NULL
+      AND p_catalog IS NOT NULL
       AND EXISTS (
         SELECT 1
         FROM public.exercises AS exercise
         JOIN public.exercise_versions AS version
           ON version.exercise_id = exercise.id
-        WHERE exercise.catalog_id = $1
+        WHERE exercise.catalog_id = p_catalog
           AND exercise.admin_archived_at IS NULL
           AND version.editorial_status IN ('ready', 'published')
       )
     ELSE
-      $1 IS NOT NULL
-      AND $2 IS NOT NULL
-      AND $3 IS NULL
+      p_catalog IS NOT NULL
+      AND p_active IS NOT NULL
+      AND p_archive IS NULL
       AND EXISTS (
         SELECT 1
         FROM public.exercise_versions AS version
-        WHERE version.id = $2
+        WHERE version.id = p_active
           AND version.editorial_status = 'published'
       )
   END
 $$;
 
 CREATE OR REPLACE FUNCTION public.novlearn_catalog_item_reader_allows(
-  text,
-  timestamptz,
-  text
+  p_status text,
+  p_archive timestamptz,
+  p_fingerprint text
 ) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT CASE
     WHEN public.novlearn_catalog_is_staging() THEN true
-    ELSE $1 = 'published'
-      AND $2 IS NULL
-      AND $3 IS NOT NULL
+    ELSE p_status = 'published'
+      AND p_archive IS NULL
+      AND p_fingerprint IS NOT NULL
   END
 $$;
 
