@@ -14,6 +14,10 @@ const environmentMigration = await readFile(
   resolve(root, 'supabase/migrations/20261112103445_catalogue_environment_claim.sql'),
   'utf8',
 );
+const strictReaderMigration = await readFile(
+  resolve(root, 'supabase/migrations/20261203123000_remove_production_sync_switch.sql'),
+  'utf8',
+);
 const environmentFunction = environmentMigration.match(
   /CREATE OR REPLACE FUNCTION public\.novlearn_catalog_is_staging\(\)[\s\S]*?\$\$;/,
 )?.[0];
@@ -47,6 +51,39 @@ try {
   `);
   await db.exec(migration);
 
+  await db.exec(`
+    CREATE TABLE public.exercises(
+      id bigint PRIMARY KEY,
+      catalog_id uuid,
+      active_version_id uuid,
+      admin_archived_at timestamptz
+    );
+    CREATE TABLE public.exercise_versions(
+      id uuid PRIMARY KEY,
+      exercise_id bigint NOT NULL,
+      editorial_status text NOT NULL
+    );
+    INSERT INTO public.exercises(id,catalog_id,active_version_id)
+      VALUES(9,'00000000-0000-4000-8000-000000000009','00000000-0000-4000-8000-000000000019');
+    INSERT INTO public.exercise_versions(id,exercise_id,editorial_status) VALUES
+      ('00000000-0000-4000-8000-000000000019',9,'published'),
+      ('00000000-0000-4000-8000-000000000029',9,'draft');
+    CREATE FUNCTION public.novlearn_catalog_reader_allows(uuid,uuid,timestamptz)
+      RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+    CREATE FUNCTION public.novlearn_catalog_item_reader_allows(text,timestamptz,text)
+      RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+  `);
+  await db.exec(strictReaderMigration);
+
+  const { rows: [switchState] } = await db.query(`
+    SELECT count(*)::integer AS column_count
+    FROM information_schema.columns
+    WHERE table_schema='novlearn_catalog_sync'
+      AND table_name='runtime'
+      AND column_name='enforce_production_sync'
+  `);
+  assert.equal(switchState.column_count, 0, 'the runtime switch must be removed');
+
   const { rows: [state] } = await db.query(`
     SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS force_rls,
       pg_get_userbyid(c.relowner) AS owner,
@@ -75,6 +112,40 @@ try {
   ]);
   result = await db.query('SELECT public.novlearn_catalog_is_staging() AS allowed');
   assert.equal(result.rows[0].allowed, false);
+
+  result = await db.query(`
+    SELECT
+      public.novlearn_catalog_reader_allows(
+        '00000000-0000-4000-8000-000000000009',
+        '00000000-0000-4000-8000-000000000019', NULL
+      ) AS published_allowed,
+      public.novlearn_catalog_reader_allows(NULL, NULL, NULL) AS legacy_allowed,
+      public.novlearn_catalog_reader_allows(
+        '00000000-0000-4000-8000-000000000009',
+        '00000000-0000-4000-8000-000000000029', NULL
+      ) AS draft_allowed,
+      public.novlearn_catalog_item_reader_allows('published', NULL, 'fingerprint') AS item_allowed,
+      public.novlearn_catalog_item_reader_allows('draft', NULL, 'fingerprint') AS draft_item_allowed,
+      public.novlearn_catalog_item_reader_allows('published', NULL, NULL) AS unsynced_item_allowed
+  `);
+  assert.deepEqual(result.rows[0], {
+    published_allowed: true,
+    legacy_allowed: false,
+    draft_allowed: false,
+    item_allowed: true,
+    draft_item_allowed: false,
+    unsynced_item_allowed: false,
+  });
+
+  await db.query('SELECT set_config($1,$2,false)', [
+    'request.jwt.claims', JSON.stringify({ iss: 'https://tksvbkvfusrnxulpahky.supabase.co/auth/v1' }),
+  ]);
+  result = await db.query(`
+    SELECT public.novlearn_catalog_reader_allows(
+      '00000000-0000-4000-8000-000000000009', NULL, NULL
+    ) AS staging_ready_allowed
+  `);
+  assert.equal(result.rows[0].staging_ready_allowed, true);
   await db.query('SELECT set_config($1,$2,false)', [
     'request.jwt.claims', JSON.stringify({ iss: 'https://tksvbkvfusrnxulpahky.supabase.co/auth/v1' }),
   ]);
@@ -122,7 +193,7 @@ try {
     await db.exec('RESET ROLE');
   }
 
-  console.log('PGlite runtime RLS smoke passed: RLS on, no policy, direct reads denied, bounded readers and issuer split preserved.');
+  console.log('PGlite strict reader smoke passed: runtime switch removed, Production drafts/legacy rows refused, Staging reader and runtime RLS preserved.');
 } finally {
   await db.close();
 }

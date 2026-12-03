@@ -8,7 +8,17 @@ DO $$
 BEGIN
  IF NOT EXISTS (SELECT FROM novlearn_catalog_sync.runtime WHERE singleton AND environment='production')
     OR NOT EXISTS (SELECT FROM novlearn_admin_private.catalogue_bootstrap_receipts WHERE phase='full')
-    OR EXISTS (SELECT FROM public.exercises WHERE admin_archived_at IS NULL AND (catalog_id IS NULL OR active_version_id IS NULL)) THEN
+    OR EXISTS (
+      SELECT FROM public.exercises e
+      LEFT JOIN public.exercise_versions v ON v.id=e.active_version_id AND v.exercise_id=e.id
+      WHERE e.admin_archived_at IS NULL
+        AND (e.catalog_id IS NULL OR e.active_version_id IS NULL
+          OR v.editorial_status IS DISTINCT FROM 'published'
+          OR e.synced_fingerprint_sha256 IS NULL)
+    )
+    OR EXISTS (SELECT FROM public.chapters WHERE admin_archived_at IS NULL AND (editorial_status IS DISTINCT FROM 'published' OR synced_fingerprint_sha256 IS NULL))
+    OR EXISTS (SELECT FROM public.competences WHERE admin_archived_at IS NULL AND (editorial_status IS DISTINCT FROM 'published' OR synced_fingerprint_sha256 IS NULL))
+    OR EXISTS (SELECT FROM public.flashcards WHERE admin_archived_at IS NULL AND (editorial_status IS DISTINCT FROM 'published' OR synced_fingerprint_sha256 IS NULL)) THEN
    RAISE EXCEPTION 'Full Production bootstrap required before reader cutover';
  END IF;
 END $$;
@@ -30,6 +40,4 @@ BEGIN
  END LOOP;
 END $$;
 
-UPDATE novlearn_catalog_sync.runtime SET enforce_production_sync=true
- WHERE singleton AND environment='production';
 COMMIT;

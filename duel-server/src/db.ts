@@ -4,7 +4,6 @@ import { supportsDuelElements } from "./engineEligibility";
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || "";
 const APP_ENV = process.env.APP_ENV || "development";
-const PRODUCTION_CATALOG_SYNC_ENFORCED = process.env.PRODUCTION_CATALOG_SYNC_ENFORCED === "true";
 const STAGING_REF = "tksvbkvfusrnxulpahky";
 const PRODUCTION_REF = "abwipnppcrghdhwriyjp";
 
@@ -48,7 +47,6 @@ export interface ExerciseElement {
 export interface ExerciseRow {
   catalog_id?:string|null;
   active_version_id?:string|null;
-  legacy_version_id?:string|null;
   id: number;
   title: string;
   app_title?: string | null;
@@ -134,8 +132,7 @@ export async function getPlayerName(userId: string): Promise<string> {
 
 // ─── Exercises ────────────────────────────────────────────────────────────────
 
-const exerciseMetadataColumns = () => "id,title,app_title,chapter,difficulty,catalog_id,active_version_id,admin_archived_at" +
-  (APP_ENV === "production" ? ",legacy_version_id" : "");
+const exerciseMetadataColumns = () => "id,title,app_title,chapter,difficulty,catalog_id,active_version_id,admin_archived_at";
 
 async function listEligibleDuelExercises(): Promise<Array<{ row: ExerciseRow; versionId: string }>> {
   assertDuelDatabaseEnvironment();
@@ -148,10 +145,8 @@ async function listEligibleDuelExercises(): Promise<Array<{ row: ExerciseRow; ve
     .eq("Need_Calculator", false);
   if (APP_ENV === "staging" || APP_ENV === "development") {
     exercises = exercises.not("catalog_id", "is", null).is("admin_archived_at", null);
-  } else if (APP_ENV === "production" && PRODUCTION_CATALOG_SYNC_ENFORCED) {
-    exercises = exercises.not("active_version_id", "is", null).is("admin_archived_at", null);
   } else {
-    exercises = exercises.or("active_version_id.not.is.null,legacy_version_id.not.is.null").is("admin_archived_at", null);
+    exercises = exercises.not("catalog_id", "is", null).not("active_version_id", "is", null).is("admin_archived_at", null);
   }
   const { data, error } = await exercises;
 
@@ -159,18 +154,18 @@ async function listEligibleDuelExercises(): Promise<Array<{ row: ExerciseRow; ve
 
   const staging = APP_ENV === "staging" || APP_ENV === "development";
   const rows = data as unknown as ExerciseRow[];
-  const canonical = rows.filter(e => staging ? e.catalog_id : (e.active_version_id || (!PRODUCTION_CATALOG_SYNC_ENFORCED && e.legacy_version_id)));
+  const canonical = rows.filter(e => staging ? e.catalog_id : (e.catalog_id && e.active_version_id));
   const selectedVersionByExercise = new Map<number, string>();
   if (canonical.length) {
     const versions = await supabase.from("exercise_versions")
       .select("id,exercise_id,revision,editorial_status,elements:definition->elements")
-      .in(staging ? "exercise_id" : "id", staging ? canonical.map(e => e.id) : canonical.map(e => e.active_version_id || e.legacy_version_id))
+      .in(staging ? "exercise_id" : "id", staging ? canonical.map(e => e.id) : canonical.map(e => e.active_version_id))
       .order("revision", { ascending: false });
     if (versions.error) throw new Error("Duel exercise versions unavailable");
     for (const version of versions.data ?? []) {
       if (staging && selectedVersionByExercise.has(version.exercise_id)) continue;
       if ((version.editorial_status === "published" || (staging && version.editorial_status === "ready")) && supportsDuelElements(version.elements) &&
-          canonical.some(e => e.id === version.exercise_id && (staging || (e.active_version_id || e.legacy_version_id) === version.id))) {
+          canonical.some(e => e.id === version.exercise_id && (staging || e.active_version_id === version.id))) {
         selectedVersionByExercise.set(version.exercise_id, version.id);
       }
     }

@@ -147,10 +147,9 @@ export async function GET(request: Request) {
         ref === PRODUCTION_REF ? columns : `${columns},playable:exercise_versions!exercise_versions_exercise_id_fkey!inner()`,
       );
       if (ref === PRODUCTION_REF) {
-        query = query.is("admin_archived_at", null);
-        query = process.env.PRODUCTION_CATALOG_SYNC_ENFORCED === "true" ?
-          query.not("active_version_id", "is", null) :
-          query.or("catalog_id.is.null,active_version_id.not.is.null,legacy_version_id.not.is.null");
+        query = query.not("catalog_id", "is", null)
+          .not("active_version_id", "is", null)
+          .is("admin_archived_at", null);
       } else if (ref !== STAGING_REF && ref !== PRODUCTION_REF &&
           (process.env.APP_ENV ?? (process.env.NODE_ENV === "development" ? "development" : "")) !== "development") {
         throw new Error("Supabase environment is not recognized");

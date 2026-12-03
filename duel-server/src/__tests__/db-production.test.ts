@@ -4,7 +4,6 @@ const fixture = vi.hoisted(() => {
  process.env.APP_ENV='production';
  process.env.SUPABASE_URL='https://abwipnppcrghdhwriyjp.supabase.co';
  process.env.SUPABASE_SERVICE_KEY='synthetic-local-only';
- process.env.PRODUCTION_CATALOG_SYNC_ENFORCED='false';
  return { rows:[] as any[], versions:[] as any[], reserved:[] as any[], requests:[] as URL[] };
 });
 vi.mock('@supabase/supabase-js', async original => {
@@ -14,7 +13,9 @@ vi.mock('@supabase/supabase-js', async original => {
   const table=request.pathname.split('/').at(-1);
   let data:any=table==='duel_catalog_reservations'?fixture.reserved:table==='exercise_versions'?fixture.versions:fixture.rows;
   if(table==='exercises') {
-   expect(request.searchParams.get('select')).toContain('legacy_version_id');
+   expect(request.searchParams.get('select')).not.toContain('legacy_version_id');
+   if(request.searchParams.get('catalog_id')==='not.is.null') data=data.filter((r:any)=>r.catalog_id);
+   if(request.searchParams.get('active_version_id')==='not.is.null') data=data.filter((r:any)=>r.active_version_id);
    if(request.searchParams.get('admin_archived_at')==='is.null') data=data.filter((r:any)=>!r.admin_archived_at);
    if(request.searchParams.has('id'))data=data.find((r:any)=>String(r.id)===request.searchParams.get('id')!.slice(3));
   }
@@ -24,11 +25,13 @@ vi.mock('@supabase/supabase-js', async original => {
 import { getRandomExercise } from '../db';
 afterEach(()=>{fixture.rows=[];fixture.versions=[];fixture.reserved=[];fixture.requests=[];});
 
-it('keeps unassociated history usable through the reviewed historical execution version',async()=>{
+it('does not select unassociated historical exercises for new Production duels',async()=>{
  fixture.rows=[{id:1,catalog_id:null,active_version_id:null,legacy_version_id:'history'}];
  fixture.versions=[{id:'history',exercise_id:1,revision:0,editorial_status:'published',elements:[{type:'question'}]}];
- expect(await getRandomExercise(7)).toMatchObject({row:{id:1},versionId:'history'});
- expect(fixture.requests.find(r=>r.pathname.endsWith('/exercises'))!.searchParams.get('or')).toBe('(active_version_id.not.is.null,legacy_version_id.not.is.null)');
+ await expect(getRandomExercise(7)).rejects.toThrow('No exercises available');
+ const request=fixture.requests.find(r=>r.pathname.endsWith('/exercises'))!;
+ expect(request.searchParams.get('catalog_id')).toBe('not.is.null');
+ expect(request.searchParams.get('active_version_id')).toBe('not.is.null');
 });
 it('selects the explicit Production revision while a newer draft exists',async()=>{
  fixture.rows=[{id:1,catalog_id:'catalog',active_version_id:'v1',legacy_version_id:'history'}];
@@ -36,7 +39,7 @@ it('selects the explicit Production revision while a newer draft exists',async()
  {id:'v1',exercise_id:1,revision:1,editorial_status:'published',elements:[{type:'question'}]}];
  expect(await getRandomExercise(7)).toMatchObject({versionId:'v1'});
 });
-it('excludes archived new starts even when strict catalogue selection is disabled',async()=>{
+it('excludes archived new starts',async()=>{
  fixture.rows=[{id:1,catalog_id:'catalog',active_version_id:'v1',admin_archived_at:'2026-11-13'}];
  await expect(getRandomExercise(7)).rejects.toThrow('No exercises available');
 });
