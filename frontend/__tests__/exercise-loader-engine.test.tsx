@@ -157,6 +157,14 @@ it("opens a fresh instance after the server refuses a stale saved session", asyn
   );
 });
 
+it("does not choose an arbitrary database row when no exercise was selected", async () => {
+  await mount({ exerciseId: undefined });
+
+  expect(state.operation).not.toHaveBeenCalled();
+  expect(state.from).not.toHaveBeenCalled();
+  expect(JSON.stringify(tree.toJSON())).toContain("Aucun exercice n’a été sélectionné");
+});
+
 it("tracks a training completion once even when two replies complete the same session", async () => {
   const renderer = await mount({ trackTraining: true });
   expect(state.track).toHaveBeenCalledWith({ name: "training_started" }, "owner");
