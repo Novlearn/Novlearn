@@ -158,7 +158,9 @@ it("opens a fresh instance after the server refuses a stale saved session", asyn
 });
 
 it("does not choose an arbitrary database row when no exercise was selected", async () => {
-  await mount({ exerciseId: undefined });
+  await act(async () => {
+    tree = create(<ExerciseLoader exerciseId={undefined} />);
+  });
 
   expect(state.operation).not.toHaveBeenCalled();
   expect(state.from).not.toHaveBeenCalled();
