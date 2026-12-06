@@ -15,7 +15,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { supabase } from "../../lib/supabase";
 import { Exercise, VariableValues } from "../../types/exercise";
 import { FeedbackModal } from "../ui/FeedbackModal";
 import { HelpModal } from "../ui/HelpModal";
@@ -156,13 +155,7 @@ export const ExerciseLoader: React.FC<ExerciseLoaderProps> = ({
         }
         let id=exerciseId;
         if(!result&&!id) {
-          const count=await supabase.from("exercises").select("id",{count:"exact",head:true});
-          if(count.error)throw count.error;
-          if(!count.count)throw new Error("La base d'exercices est vide.");
-          const offset=Math.floor(Math.random()*count.count);
-          const selected=await supabase.from("exercises").select("id").order("id").range(offset,offset).maybeSingle();
-          if(selected.error||!selected.data)throw new Error("Exercice indisponible.");
-          id=String(selected.data.id);
+          throw new Error("Aucun exercice n’a été sélectionné pour le chargement.");
         }
         if(!result&&id)result=await openEngine(id);
         if(abortController.signal.aborted)return;
