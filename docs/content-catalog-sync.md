@@ -1,5 +1,38 @@
 # Contrat de synchronisation du catalogue NovLearn
 
+## Dépanner une publication indisponible
+
+La publication s’exécute dans **NovLearn Admin**, pas dans les trois services élèves. Le frontend, le backend et le serveur de duels consomment les versions publiées ; Engine valide et exécute les exercices, mais n’ouvre ni le journal source ni la connexion PostgreSQL cible. L’ancien Creator ne fait pas partie de ce parcours.
+
+1. **Identifier le déploiement Admin qui affiche l’erreur.** Relever sa révision et distinguer l’ancienne publication de la page **Suivi → Synchronisation**. Les deux modes n’utilisent pas les mêmes variables. Sur Vercel, la synchronisation utilise `ADMIN_CATALOGUE_SYNC_SOURCE_PG_URL` et `ADMIN_CATALOGUE_SYNC_TARGET_PG_URL`, réservées à l’environnement Production du projet **Admin**. Voir le [guide Vercel Admin](https://github.com/Novlearn/Novlearn-admin/blob/main/docs/guides/vercel.md#synchronisation-du-catalogue-en-production-vercel).
+2. **Tester les deux connexions séparément, depuis l’environnement d’exécution Admin.** En mode Vercel, utiliser l’hôte **Session pooler** propre à chaque projet, port `5432`, base `postgres`, avec un login suffixé par la référence du projet et deux mots de passe distincts, encodés dans les URL. Garder la vérification TLS active. Le parseur Admin n’accepte pas les paramètres d’URL (dont `?sslmode=...`) : le client configure lui-même TLS. Un test depuis un poste développeur ne valide pas la connectivité du déploiement.
+3. **Vérifier le contrat avec chaque compte technique.** Exécuter uniquement le bloc correspondant à la connexion, dans une session dédiée. Le premier résultat doit être le login sans suffixe de projet. Le rôle doit être accessible par `SET ROLE`, sans héritage ni option d’administration, et le marqueur doit être exactement celui indiqué. Ces blocs n’écrivent pas dans les bases.
+
+   **Staging — journal source**
+
+   ```sql
+   BEGIN READ ONLY;
+   SELECT session_user; -- novlearn_admin_journal_service
+   SET LOCAL ROLE novlearn_publication_journal_executor;
+   SELECT novlearn_admin_private.publication_source_contract();
+   -- atomic-source-finalization-v1
+   ROLLBACK;
+   ```
+
+   **Production — import cible**
+
+   ```sql
+   BEGIN READ ONLY;
+   SELECT session_user; -- novlearn_admin_publication_service
+   SET LOCAL ROLE novlearn_publication_executor;
+   SELECT novlearn_admin_private.catalogue_sync_target_contract();
+   -- atomic-catalogue-target-v1
+   ROLLBACK;
+   ```
+
+4. **Corriger la première étape qui échoue.** Un échec avant le premier résultat relève de la connexion (réseau, TLS, authentification ou projet). Un refus sur `SET LOCAL ROLE` relève de l’appartenance au rôle ; si le test réussit mais qu’Admin refuse encore le compte, vérifier aussi qu’il ne possède aucun rôle supplémentaire ni privilège élevé (y compris `CREATE` sur la base ou le schéma public). Une fonction absente, interdite ou renvoyant une autre valeur relève de l’installation ou des droits du contrat SQL. Ne pas remplacer le compte par `postgres` ni appliquer toute la chaîne de migrations Staging à Production. Pour une Production historique, suivre le [parcours de compatibilité cible](catalogue-production-delivery.md), pas la chaîne source.
+5. **Recetter la publication.** Après correction et redéploiement Admin si les variables ont changé, ouvrir la synchronisation avec un compte Admin Staging et préparer un lot sans le confirmer. Vérifier l’aperçu, puis confirmer uniquement un lot autorisé. Si la réponse est perdue, reprendre le lot existant et relire son reçu avant de retenter ; ne pas recréer le lot. Vérifier ensuite la version attendue dans les parcours élèves concernés, sur de nouvelles sessions.
+
 Ce contrat décrit les RPC source à raccorder dans NovLearn Admin. Il ne donne aucun accès aux données élèves. Les migrations `20261112100908` à `20261112103445` les installent d’abord sur Staging; Production n’est ni migrée ni activée par cette mission.
 
 L'audit en lecture seule du modèle historique Production et le plan de transition sont dans [catalogue-production-transition.md](catalogue-production-transition.md). La migration de durcissement `20261113101533_catalogue_sync_runtime_rls.sql` a été appliquée à Staging après qualification locale ciblée.
